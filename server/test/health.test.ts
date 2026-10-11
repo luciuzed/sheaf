@@ -1,26 +1,21 @@
-import { mkdtemp, rmdir } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { rmdir } from 'node:fs/promises';
 import { expect, test } from 'vitest';
-import { createApp } from '../src/app.js';
+import { openLibrary } from './library.js';
 
-test('health follows the availability of the Markdown folder', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'sheaf-'));
-  const directory = join(root, 'notes');
-  const app = await createApp(directory);
+test('a new library is ready to use', async () => {
+  const { app } = await openLibrary();
+  const response = await app.inject('/api/health');
 
-  try {
-    const healthy = await app.inject('/api/health');
-    expect(healthy.statusCode).toBe(200);
-    expect(healthy.json()).toEqual({ status: 'ok' });
-    expect(healthy.headers['cache-control']).toBe('no-store');
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ status: 'ok' });
+  expect(response.headers['cache-control']).toBe('no-store');
+});
 
-    await rmdir(directory);
-    const unavailable = await app.inject('/api/health');
-    expect(unavailable.statusCode).toBe(503);
-    expect(unavailable.body).not.toContain(root);
-  } finally {
-    await app.close();
-    await rmdir(root);
-  }
+test('health fails when the library folder disappears', async () => {
+  const { app, directory, root } = await openLibrary();
+  await rmdir(directory);
+
+  const response = await app.inject('/api/health');
+  expect(response.statusCode).toBe(503);
+  expect(response.body).not.toContain(root);
 });
