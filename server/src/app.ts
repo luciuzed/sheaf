@@ -1,13 +1,13 @@
 import { mkdir, opendir } from 'node:fs/promises';
-import Fastify from 'fastify';
+import Fastify, { type FastifyServerOptions } from 'fastify';
 import { renderMarkdown } from './markdown/renderer.js';
 import { isPagePath, isReadOnly, readPage, readTree } from './storage/index.js';
 
 type PageRoute = { Params: { '*': string } };
 
-export async function createApp(directory: string) {
+export async function createApp(directory: string, options: FastifyServerOptions = {}) {
   await mkdir(directory, { recursive: true });
-  const app = Fastify();
+  const app = Fastify(options);
 
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');

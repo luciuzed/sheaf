@@ -1,6 +1,8 @@
 node_modules/
 /data/
 /server/dist/
+/web/.next/
+/web/next-env.d.ts
 *.tsbuildinfo
 *.log
 .env

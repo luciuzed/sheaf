@@ -1,0 +1,23 @@
+import { notFound } from 'next/navigation';
+import { cache } from 'react';
+import type { PageSummary, TreeItem } from '../../server/src/storage/index.js';
+
+type Library = { items: TreeItem[]; readOnly: boolean };
+type Page = PageSummary & { html: string; markdown: string; body: string };
+
+async function get<T>(path: string): Promise<T> {
+  const port = process.env.PORT ?? '8080';
+  const host = process.env.SHEAF_HOST ?? '127.0.0.1';
+  const address = host === '0.0.0.0' ? '127.0.0.1' : host;
+  const response = await fetch(`http://${address}:${port}/api/${path}`, { cache: 'no-store' });
+
+  if (response.status === 404) notFound();
+  if (!response.ok) throw new Error('Could not load the library.');
+  return response.json();
+}
+
+export const getLibrary = cache(() => get<Library>('tree'));
+
+export function getPage(path: string[]) {
+  return get<Page>('pages/' + path.map(encodeURIComponent).join('/'));
+}
