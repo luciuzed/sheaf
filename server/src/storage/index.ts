@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { access, lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readMarkdown } from '../markdown/front-matter.js';
 import { isSlug, slugTitle } from './names.js';
 
 const maxMarkdown = 2 * 1024 * 1024;
@@ -21,12 +22,12 @@ export function isPagePath(parts: string[]) {
   return folderCount >= 0 && folderCount <= maxDepth && parts.every(isSlug);
 }
 
-function pageSummary(path: string[], modified: Date): PageSummary {
+function pageSummary(path: string[], modified: Date, title?: string): PageSummary {
   const slug = path[path.length - 1];
   return {
     kind: 'page',
     slug,
-    title: slugTitle(slug),
+    title: title ?? slugTitle(slug),
     path,
     updatedAt: modified.toISOString(),
   };
@@ -61,7 +62,9 @@ async function openPage(directory: string, parts: string[]) {
     if (bytesRead !== current.size) return;
 
     const markdown = buffer.toString('utf8', 0, bytesRead);
-    return { ...pageSummary(parts, current.mtime), markdown };
+    const { title, body } = readMarkdown(markdown);
+    const summary = pageSummary(parts, current.mtime, title);
+    return { summary, markdown, body };
   } finally {
     await file.close();
   }
@@ -90,7 +93,8 @@ export async function isReadOnly(directory: string) {
   }
 }
 
-export async function readTree(directory: string, parts: string[] = []): Promise<TreeItem[]> {
+export async function readTree(root: string, parts: string[] = []): Promise<TreeItem[]> {
+  const directory = join(root, ...parts);
   const entries = await readdir(directory, { withFileTypes: true });
   const folders = entries.filter(entry => entry.isDirectory());
   const folderNames = new Set(folders.map(folder => folder.name));
@@ -102,7 +106,7 @@ export async function readTree(directory: string, parts: string[] = []): Promise
       if (!isSlug(slug)) continue;
 
       const path = [...parts, slug];
-      const children = await readTree(join(directory, slug), path);
+      const children = await readTree(root, path);
       items.push({ kind: 'folder', slug, title: slugTitle(slug), path, children });
     }
   }
@@ -114,10 +118,8 @@ export async function readTree(directory: string, parts: string[] = []): Promise
     // A folder and a page with the same name share a URL.
     if (!isSlug(slug) || folderNames.has(slug)) continue;
 
-    const info = await lstat(join(directory, entry.name), { throwIfNoEntry: false });
-    if (!info?.isFile() || info.size > maxMarkdown) continue;
-
-    items.push(pageSummary([...parts, slug], info.mtime));
+    const page = await readPage(root, [...parts, slug]);
+    if (page) items.push(page.summary);
   }
 
   return items.sort((a, b) => a.slug.localeCompare(b.slug, 'en'));

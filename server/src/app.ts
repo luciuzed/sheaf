@@ -47,7 +47,7 @@ export async function createApp(directory: string) {
         return reply.code(404).send({ message: 'Page not found.' });
       }
 
-      return page;
+      return { ...page.summary, markdown: page.markdown, body: page.body };
     } catch {
       return reply.code(503).send({ message: 'Cannot read the Markdown page.' });
     }

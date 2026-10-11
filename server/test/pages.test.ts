@@ -13,7 +13,32 @@ test('returns the original Markdown and the same details as the tree', async () 
   const response = await app.inject('/api/pages/welcome');
 
   expect(response.statusCode).toBe(200);
-  expect(response.json()).toEqual({ ...summary, markdown });
+  expect(response.json()).toEqual({ ...summary, markdown, body: markdown });
+});
+
+test('the tree and page use the title from front matter', async () => {
+  const { app, directory } = await openLibrary();
+  const markdown = '---\ntitle: Getting started\n---\nWelcome!';
+  await writeFile(join(directory, 'intro.md'), markdown);
+
+  const tree = await app.inject('/api/tree');
+  const response = await app.inject('/api/pages/intro');
+  const page = response.json();
+
+  expect(tree.json().items[0].title).toBe('Getting started');
+  expect(page.title).toBe('Getting started');
+  expect(page.markdown).toBe(markdown);
+  expect(page.body).toBe('Welcome!');
+});
+
+test('a blank title falls back to the filename', async () => {
+  const { app, directory } = await openLibrary();
+  const markdown = '---\ntitle: "   "\n---\nWelcome!';
+  await writeFile(join(directory, 'first-page.md'), markdown);
+
+  const response = await app.inject('/api/pages/first-page');
+  expect(response.json().title).toBe('First Page');
+  expect(response.json().body).toBe('Welcome!');
 });
 
 test('opens a page three folders deep with spaces in its name', async () => {
