@@ -1,6 +1,8 @@
 import { mkdir, opendir } from 'node:fs/promises';
 import Fastify from 'fastify';
-import { readTree, isReadOnly } from './storage/index.js';
+import { isPagePath, isReadOnly, readPage, readTree } from './storage/index.js';
+
+type PageRoute = { Params: { '*': string } };
 
 export async function createApp(directory: string) {
   await mkdir(directory, { recursive: true });
@@ -30,6 +32,24 @@ export async function createApp(directory: string) {
       return { items, readOnly };
     } catch {
       return reply.code(503).send({ message: 'Cannot read the Markdown folder.' });
+    }
+  });
+
+  app.get<PageRoute>('/api/pages/*', async (request, reply) => {
+    const parts = request.params['*'].split('/');
+    if (!isPagePath(parts)) {
+      return reply.code(400).send({ message: 'Invalid page path.' });
+    }
+
+    try {
+      const page = await readPage(directory, parts);
+      if (!page) {
+        return reply.code(404).send({ message: 'Page not found.' });
+      }
+
+      return page;
+    } catch {
+      return reply.code(503).send({ message: 'Cannot read the Markdown page.' });
     }
   });
 

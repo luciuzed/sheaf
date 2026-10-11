@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, lstat, readdir } from 'node:fs/promises';
+import { access, lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isSlug, slugTitle } from './names.js';
 
@@ -15,6 +15,69 @@ type LibraryItem = {
 export type PageSummary = LibraryItem & { kind: 'page'; updatedAt: string };
 export type Folder = LibraryItem & { kind: 'folder'; children: TreeItem[] };
 export type TreeItem = Folder | PageSummary;
+
+export function isPagePath(parts: string[]) {
+  const folderCount = parts.length - 1;
+  return folderCount >= 0 && folderCount <= maxDepth && parts.every(isSlug);
+}
+
+function pageSummary(path: string[], modified: Date): PageSummary {
+  const slug = path[path.length - 1];
+  return {
+    kind: 'page',
+    slug,
+    title: slugTitle(slug),
+    path,
+    updatedAt: modified.toISOString(),
+  };
+}
+
+async function openPage(directory: string, parts: string[]) {
+  const root = await lstat(directory);
+  if (!root.isDirectory()) return;
+
+  let folder = directory;
+  for (const name of parts.slice(0, -1)) {
+    folder = join(folder, name);
+    const info = await lstat(folder);
+    if (!info.isDirectory()) return;
+  }
+
+  const slug = parts[parts.length - 1];
+  const filename = join(folder, slug + '.md');
+  const info = await lstat(filename);
+  if (!info.isFile() || info.size > maxMarkdown) return;
+
+  const noFollow = process.platform === 'win32' ? 0 : constants.O_NOFOLLOW;
+  const file = await open(filename, constants.O_RDONLY | noFollow);
+  try {
+    // The file may have been replaced between checking the path and opening it.
+    const current = await file.stat();
+    if (current.dev !== info.dev || current.ino !== info.ino) return;
+    if (current.size > maxMarkdown) return;
+
+    const buffer = Buffer.alloc(current.size + 1);
+    const { bytesRead } = await file.read(buffer);
+    if (bytesRead !== current.size) return;
+
+    const markdown = buffer.toString('utf8', 0, bytesRead);
+    return { ...pageSummary(parts, current.mtime), markdown };
+  } finally {
+    await file.close();
+  }
+}
+
+export async function readPage(directory: string, parts: string[]) {
+  if (!isPagePath(parts)) return;
+
+  try {
+    return await openPage(directory, parts);
+  } catch (error) {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return;
+    throw error;
+  }
+}
 
 export async function isReadOnly(directory: string) {
   try {
@@ -54,13 +117,7 @@ export async function readTree(directory: string, parts: string[] = []): Promise
     const info = await lstat(join(directory, entry.name), { throwIfNoEntry: false });
     if (!info?.isFile() || info.size > maxMarkdown) continue;
 
-    items.push({
-      kind: 'page',
-      slug,
-      title: slugTitle(slug),
-      path: [...parts, slug],
-      updatedAt: info.mtime.toISOString(),
-    });
+    items.push(pageSummary([...parts, slug], info.mtime));
   }
 
   return items.sort((a, b) => a.slug.localeCompare(b.slug, 'en'));
