@@ -13,7 +13,17 @@ test('returns the original Markdown and the same details as the tree', async () 
   const response = await app.inject('/api/pages/welcome');
 
   expect(response.statusCode).toBe(200);
-  expect(response.json()).toEqual({ ...summary, markdown, body: markdown });
+  expect(response.json()).toMatchObject({ ...summary, markdown, body: markdown });
+});
+
+test('renders the page body without its front matter', async () => {
+  const { app, directory } = await openLibrary();
+  const markdown = '---\ntitle: Intro\n---\nHello **world**';
+  await writeFile(join(directory, 'intro.md'), markdown);
+
+  const response = await app.inject('/api/pages/intro');
+  const page = response.json();
+  expect(page.html.trim()).toBe('<p>Hello <strong>world</strong></p>');
 });
 
 test('the tree and page use the title from front matter', async () => {

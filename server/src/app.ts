@@ -1,5 +1,6 @@
 import { mkdir, opendir } from 'node:fs/promises';
 import Fastify from 'fastify';
+import { renderMarkdown } from './markdown/renderer.js';
 import { isPagePath, isReadOnly, readPage, readTree } from './storage/index.js';
 
 type PageRoute = { Params: { '*': string } };
@@ -41,16 +42,19 @@ export async function createApp(directory: string) {
       return reply.code(400).send({ message: 'Invalid page path.' });
     }
 
+    let page;
     try {
-      const page = await readPage(directory, parts);
-      if (!page) {
-        return reply.code(404).send({ message: 'Page not found.' });
-      }
-
-      return { ...page.summary, markdown: page.markdown, body: page.body };
+      page = await readPage(directory, parts);
     } catch {
       return reply.code(503).send({ message: 'Cannot read the Markdown page.' });
     }
+
+    if (!page) {
+      return reply.code(404).send({ message: 'Page not found.' });
+    }
+
+    const html = renderMarkdown(page.body);
+    return { ...page.summary, markdown: page.markdown, body: page.body, html };
   });
 
   return app;
