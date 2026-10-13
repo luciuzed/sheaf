@@ -189,7 +189,7 @@ main {
 
 main:focus { outline: none; }
 
-main > section > h1, .page-heading {
+main > section > h1, .page-heading h1 {
   color: var(--strong);
   font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 630;
@@ -217,6 +217,36 @@ main > section > h1, .page-heading {
 
 .content-list a:hover { background: var(--surface); }
 .content-list svg, .site-title svg { flex: none; color: var(--primary); }
+.content-list span { flex: 1; min-width: 0; }
+.content-list strong, .content-list small { display: block; }
+.content-list small, .content-list time { color: var(--muted); font-size: .82rem; }
+.content-list time { text-align: right; }
+
+.recent h2 {
+  margin: 2.2rem 0 .9rem;
+  font-size: 1.28rem;
+  font-weight: 620;
+  letter-spacing: -.025em;
+  color: var(--strong);
+}
+
+.breadcrumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .38rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.05rem;
+}
+
+.breadcrumbs li { display: flex; align-items: center; gap: .38rem; min-width: 0; }
+.breadcrumbs svg { flex: none; }
+.breadcrumbs a { color: var(--primary); text-decoration: none; }
+.breadcrumbs a:hover { text-decoration: underline; }
+.breadcrumbs [aria-current] { color: var(--strong); }
+.breadcrumbs, .page-meta { color: var(--muted); font-size: .87rem; }
+.page-heading h1 { margin-bottom: .75rem; }
 
 .empty-state {
   border: 1px solid var(--border);
