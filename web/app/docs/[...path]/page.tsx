@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '../../../components/breadcrumbs';
 import { ContentList } from '../../../components/content-list';
 import { PageDate } from '../../../components/page-date';
+import { TableOfContents } from '../../../components/table-of-contents';
 import { findTrail } from '../../../lib/content';
 import { getLibrary, getPage } from '../../../lib/server-api';
 
@@ -35,13 +36,16 @@ export default async function DocsPage(route: Route) {
 
   const page = await getPage(item.path);
   return (
-    <article>
-      <Breadcrumbs trail={trail} />
-      <header className="page-heading">
-        <h1>{page.title}</h1>
-        <div className="page-meta">Updated <PageDate value={page.updatedAt} time /></div>
-      </header>
-      <div className="markdown" dangerouslySetInnerHTML={{ __html: page.html }} />
-    </article>
+    <div className="reading-layout">
+      <article className="reading-article">
+        <Breadcrumbs trail={trail} />
+        <header className="page-heading">
+          <h1>{page.title}</h1>
+          <div className="page-meta">Updated <PageDate value={page.updatedAt} time /></div>
+        </header>
+        <div className="markdown" dangerouslySetInnerHTML={{ __html: page.html }} />
+      </article>
+      {page.headings.length > 0 && <TableOfContents headings={page.headings} />}
+    </div>
   );
 }

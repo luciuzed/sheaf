@@ -1,9 +1,15 @@
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
+import type { Heading } from '../../server/src/markdown/renderer.js';
 import type { PageSummary, TreeItem } from '../../server/src/storage/index.js';
 
 type Library = { items: TreeItem[]; readOnly: boolean };
-type Page = PageSummary & { html: string; markdown: string; body: string };
+type Page = PageSummary & {
+  html: string;
+  markdown: string;
+  body: string;
+  headings: Heading[];
+};
 
 async function get<T>(path: string): Promise<T> {
   const port = process.env.PORT ?? '8080';

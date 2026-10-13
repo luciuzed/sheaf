@@ -53,8 +53,8 @@ export async function createApp(directory: string, options: FastifyServerOptions
       return reply.code(404).send({ message: 'Page not found.' });
     }
 
-    const html = renderMarkdown(page.body);
-    return { ...page.summary, markdown: page.markdown, body: page.body, html };
+    const { html, headings } = renderMarkdown(page.body);
+    return { ...page.summary, markdown: page.markdown, body: page.body, html, headings };
   });
 
   return app;

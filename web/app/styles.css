@@ -181,10 +181,58 @@ main {
   min-width: 0;
   width: 100%;
   scroll-margin-top: var(--header-height);
-  max-width: 52rem;
-  margin-inline: auto;
-  padding: clamp(2rem, 6vw, 4rem) 1.25rem;
   overflow-wrap: anywhere;
+}
+
+main > section, .reading-article {
+  min-width: 0;
+  max-width: calc(75ch + 2 * clamp(1.3rem, 4vw, 3.7rem));
+  margin-inline: auto;
+  padding: 2rem clamp(1.3rem, 4vw, 3.7rem) 3rem;
+}
+
+.reading-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 19vw, 19rem);
+  min-height: calc(100dvh - var(--header-height));
+}
+
+.reading-article { width: 100%; }
+.toc nav {
+  position: sticky;
+  top: var(--header-height);
+  max-height: calc(100dvh - var(--header-height));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 2rem 1.5rem 2rem .5rem;
+}
+
+.toc h2 {
+  margin: 0 0 .7rem;
+  color: var(--nav-text);
+  font-size: 1.15rem;
+  font-weight: 520;
+  letter-spacing: -.02em;
+}
+
+.toc ul { margin: 0 0 0 .45rem; padding: 0; list-style: none; }
+.toc a {
+  display: block;
+  border-left: 2px solid transparent;
+  padding: .32rem 0 .32rem .75rem;
+  text-decoration: none;
+  color: var(--nav-text);
+  font-size: .9rem;
+  line-height: 1.45;
+}
+
+.toc a span { display: block; }
+.toc a:hover { color: var(--strong); }
+.toc a[aria-current] { color: var(--primary); border-color: var(--primary); font-weight: 600; }
+
+@media (max-width: 75rem) {
+  .reading-layout { display: block; }
+  .toc { display: none; }
 }
 
 main:focus { outline: none; }
@@ -269,6 +317,7 @@ main > section > h1, .page-heading h1 {
 }
 
 .markdown :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: calc(var(--header-height) + 1.5rem);
   color: var(--strong);
   margin: 2rem 0 .7rem;
   line-height: 1.22;
@@ -279,6 +328,18 @@ main > section > h1, .page-heading h1 {
 .markdown > :first-child { margin-top: 0; }
 .markdown p, .markdown ul, .markdown ol { margin: 0 0 1rem; }
 .markdown a { text-underline-offset: .2em; }
+.markdown .heading-anchor {
+  margin-left: .45rem;
+  color: var(--muted);
+  text-decoration: none;
+  opacity: 0;
+  font-size: .78em;
+}
+
+.markdown :hover > .heading-anchor, .markdown .heading-anchor:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .markdown .heading-anchor { opacity: 1; }
+}
 .markdown .image-unavailable { color: var(--muted); font-style: italic; }
 .markdown blockquote {
   margin: 1rem 0;
