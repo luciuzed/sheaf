@@ -1,0 +1,135 @@
+'use client';
+
+import { BookOpen, ChevronRight, Menu, X } from 'lucide-react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { TreeItem } from '../../server/src/storage/index.js';
+import { docUrl, isOnPath } from '../lib/content';
+
+type BranchProps = {
+  items: TreeItem[];
+  active: string;
+};
+
+function TreeBranch({ items, active }: BranchProps) {
+  return (
+    <ul className="tree-list">
+      {items.map(item => (
+        <TreeEntry key={item.slug} item={item} active={active} />
+      ))}
+    </ul>
+  );
+}
+
+function TreeEntry({ item, active }: { item: TreeItem; active: string }) {
+  const href = docUrl(item.path);
+  const current = href === active;
+  const hasChildren = item.kind === 'folder' && item.children.length > 0;
+  const [open, setOpen] = useState(isOnPath(href, active));
+
+  useEffect(() => {
+    if (isOnPath(href, active)) setOpen(true);
+  }, [href, active]);
+
+  return (
+    <li>
+      <div className={current ? 'tree-row current' : 'tree-row'}>
+        <Link href={href} aria-current={current ? 'page' : undefined}>
+          {item.title}
+        </Link>
+        {hasChildren && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={open ? `Collapse ${item.title}` : `Expand ${item.title}`}
+            onClick={() => setOpen(!open)}
+          >
+            <ChevronRight size={15} aria-hidden />
+          </button>
+        )}
+      </div>
+      {hasChildren && open && <TreeBranch items={item.children} active={active} />}
+    </li>
+  );
+}
+
+function Sidebar({ items, active }: BranchProps) {
+  return (
+    <nav className="tree" aria-label="Documentation">
+      {items.length > 0 && <TreeBranch items={items} active={active} />}
+      {items.length === 0 && <p>No sections yet.</p>}
+    </nav>
+  );
+}
+
+type ShellProps = {
+  items: TreeItem[];
+  children: ReactNode;
+};
+
+export function Shell({ items, children }: ShellProps) {
+  const active = usePathname();
+  const drawer = useRef<HTMLDialogElement>(null);
+
+  function closeMenu() {
+    drawer.current?.close();
+  }
+
+  useEffect(closeMenu, [active]);
+
+  useEffect(() => {
+    const mobile = window.matchMedia('(max-width: 52rem)');
+    mobile.addEventListener('change', closeMenu);
+    return () => mobile.removeEventListener('change', closeMenu);
+  }, []);
+
+  return (
+    <>
+      <a className="skip-link" href="#main">Skip to content</a>
+      <header className="topbar">
+        <Link className="site-title" href="/">
+          <BookOpen size={24} aria-hidden />
+          Sheaf
+        </Link>
+        <button
+          className="mobile-menu"
+          type="button"
+          aria-label="Open documentation menu"
+          aria-haspopup="dialog"
+          aria-controls="documentation-menu"
+          onClick={() => drawer.current?.showModal()}
+        >
+          <Menu size={20} aria-hidden />
+        </button>
+      </header>
+
+      <div className="app-layout">
+        <aside className="sidebar">
+          <Sidebar items={items} active={active} />
+        </aside>
+        <dialog
+          id="documentation-menu"
+          ref={drawer}
+          className="drawer"
+          aria-label="Documentation menu"
+          onClick={event => {
+            if (event.target === drawer.current) closeMenu();
+            if (event.target instanceof Element && event.target.closest('a')) closeMenu();
+          }}
+        >
+          <div className="drawer-inner">
+            <div className="drawer-header">
+              <strong>Documentation</strong>
+              <button type="button" aria-label="Close menu" onClick={closeMenu}>
+                <X size={20} aria-hidden />
+              </button>
+            </div>
+            <Sidebar items={items} active={active} />
+          </div>
+        </dialog>
+        <main id="main" tabIndex={-1}>{children}</main>
+      </div>
+    </>
+  );
+}

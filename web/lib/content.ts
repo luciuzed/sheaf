@@ -4,6 +4,10 @@ export function docUrl(path: string[]) {
   return '/docs/' + path.map(encodeURIComponent).join('/');
 }
 
+export function isOnPath(href: string, active: string) {
+  return active === href || active.startsWith(href + '/');
+}
+
 export function findItem(items: TreeItem[], path: string[]) {
   let current: TreeItem | undefined;
   for (const part of path) {

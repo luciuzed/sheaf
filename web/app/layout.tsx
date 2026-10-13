@@ -1,6 +1,6 @@
-import { BookOpen } from 'lucide-react';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { Shell } from '../components/shell';
+import { getLibrary } from '../lib/server-api';
 import '@fontsource-variable/dm-sans';
 import '@fontsource-variable/ibm-plex-sans';
 import '@fontsource-variable/jetbrains-mono';
@@ -13,17 +13,13 @@ export const metadata = {
 
 export const dynamic = 'force-dynamic';
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const { items } = await getLibrary();
+
   return (
     <html lang="en">
       <body>
-        <header className="topbar">
-          <Link className="site-title" href="/">
-            <BookOpen size={24} aria-hidden />
-            Sheaf
-          </Link>
-        </header>
-        <main>{children}</main>
+        <Shell items={items}>{children}</Shell>
       </body>
     </html>
   );

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { Folder } from '../../server/src/storage/index.js';
-import { docUrl, findItem } from './content';
+import { docUrl, findItem, isOnPath } from './content';
 
 const guides: Folder = {
   kind: 'folder',
@@ -22,4 +22,12 @@ test('finds a folder with spaces in its URL', () => {
 test('a missing page does not open its parent folder', () => {
   const page = findItem([guides], ['my guides', 'missing']);
   expect(page).toBeUndefined();
+});
+
+test('opens the folder containing the current page', () => {
+  expect(isOnPath('/docs/linux', '/docs/linux/docker/intro')).toBe(true);
+});
+
+test('keeps similarly named folders closed', () => {
+  expect(isOnPath('/docs/linux', '/docs/linux-tips')).toBe(false);
 });

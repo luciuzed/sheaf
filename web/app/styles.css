@@ -1,4 +1,7 @@
 :root {
+  --header-height: 4rem;
+  --sidebar-width: clamp(15rem, 20vw, 19rem);
+  --nav-text: #b5b0aa;
   color-scheme: dark;
   --background: #121212;
   --surface: #1b1b1b;
@@ -11,6 +14,7 @@
 
 @media (prefers-color-scheme: light) {
   :root {
+    --nav-text: #605d59;
     color-scheme: light;
     --background: #fff;
     --surface: #f4f4f4;
@@ -34,9 +38,27 @@ body {
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
+.skip-link {
+  position: fixed;
+  z-index: 10;
+  top: -5rem;
+  left: 1rem;
+  background: var(--strong);
+  color: var(--background);
+  padding: .5rem .75rem;
+}
+
+.skip-link:focus { top: .5rem; }
+
 .topbar {
   position: sticky;
   top: 0;
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--header-height);
+  padding-inline: max(1.5rem, calc(50% - 48.5rem));
   background: var(--background);
   border-bottom: 1px solid var(--border);
 }
@@ -45,9 +67,6 @@ a { color: inherit; }
   display: flex;
   align-items: center;
   gap: .55rem;
-  width: fit-content;
-  height: 4rem;
-  margin-left: max(1.25rem, calc(50% - 48.5rem));
   color: var(--strong);
   text-decoration: none;
   font-size: 1.5rem;
@@ -55,12 +74,120 @@ a { color: inherit; }
   letter-spacing: -.045em;
 }
 
+.app-layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  max-width: 100rem;
+  margin-inline: auto;
+}
+
+.sidebar {
+  position: sticky;
+  top: var(--header-height);
+  height: calc(100dvh - var(--header-height));
+}
+
+.tree {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 1.45rem .75rem 1.5rem 1rem;
+}
+
+.tree p { margin-inline: .65rem; color: var(--muted); font-size: .92rem; }
+.tree-list { margin: 0; padding: 0; list-style: none; }
+.tree-list .tree-list {
+  border-left: 1px solid var(--border);
+  margin: .15rem 0 .25rem .75rem;
+  padding-left: .5rem;
+}
+
+.tree-row {
+  display: flex;
+  margin-bottom: .13rem;
+  border-radius: .65rem;
+  color: var(--nav-text);
+  font-size: .95rem;
+  font-weight: 480;
+  line-height: 1.4;
+}
+
+.tree-row a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: .5rem .75rem;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tree-row:hover { color: var(--strong); background: var(--surface); }
+.tree-row.current { color: #fff; font-weight: 650; background: #39805b; }
+
+.tree-row button, .drawer-header button, .mobile-menu {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: .5rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.tree-row button:hover { background: #0002; }
+.tree-row button[aria-expanded="true"] svg { transform: rotate(90deg); }
+.mobile-menu { display: none; }
+
+.drawer {
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(21rem, 92vw);
+  border: 0;
+  border-right: 1px solid var(--border);
+  color: var(--text);
+  background: var(--background);
+}
+
+.drawer::backdrop { background: #0008; }
+.drawer-inner { display: flex; flex-direction: column; height: 100%; }
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--header-height);
+  padding-inline: 1rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--strong);
+}
+
+@media (max-width: 52rem) {
+  :root { --header-height: 3.65rem; }
+  .topbar { padding-inline: 1rem; }
+  .app-layout { display: block; }
+  .sidebar { display: none; }
+  .mobile-menu, .drawer-header button { display: grid; width: 2.75rem; height: 2.75rem; }
+  .tree { padding: .9rem 1rem; }
+  .tree-row a { min-height: 2.75rem; }
+  .tree-row button { width: 2.75rem; }
+}
+
 main {
+  min-width: 0;
+  width: 100%;
+  scroll-margin-top: var(--header-height);
   max-width: 52rem;
   margin-inline: auto;
   padding: clamp(2rem, 6vw, 4rem) 1.25rem;
   overflow-wrap: anywhere;
 }
+
+main:focus { outline: none; }
 
 main > section > h1, .page-heading {
   color: var(--strong);
