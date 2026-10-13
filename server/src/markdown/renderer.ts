@@ -1,4 +1,6 @@
 import MarkdownIt, { type Token } from 'markdown-it';
+import taskLists from 'markdown-it-task-lists';
+import { addFormatting } from './formatting.js';
 
 export type Heading = {
   id: string;
@@ -10,6 +12,8 @@ export type Heading = {
 
 const markdown = new MarkdownIt({ html: false });
 markdown.disable('lheading');
+markdown.use(taskLists);
+addFormatting(markdown);
 
 // MarkdownIt allows some data URLs for images. Sheaf only serves library files.
 const validateLink = markdown.validateLink;

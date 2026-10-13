@@ -10,6 +10,13 @@
   --text: #d4d4d4;
   --muted: #a3a3a3;
   --primary: #9adeb3;
+  --red: #ff8e8e;
+  --orange: #ffc18a;
+  --yellow: #f1d68a;
+  --green: #8fd7a6;
+  --blue: #9ccaff;
+  --purple: #d2b5ff;
+  --gray: #b0b0b0;
 }
 
 @media (prefers-color-scheme: light) {
@@ -23,6 +30,13 @@
     --text: #262626;
     --muted: #5c5c5c;
     --primary: #286b48;
+    --red: #a32432;
+    --orange: #904400;
+    --yellow: #755500;
+    --green: #146746;
+    --blue: #205ca8;
+    --purple: #703aa3;
+    --gray: #565656;
   }
 }
 
@@ -326,7 +340,15 @@ main > section > h1, .page-heading h1 {
 }
 
 .markdown > :first-child { margin-top: 0; }
+.markdown h1 { font-size: 1.9rem; }
+.markdown h2 { font-size: 1.5rem; }
+.markdown h3 { font-size: 1.25rem; }
 .markdown p, .markdown ul, .markdown ol { margin: 0 0 1rem; }
+.markdown :is(ul, ol) { padding-left: 1.45rem; }
+.markdown li > :is(ul, ol) { margin-block: .25rem; }
+.markdown .task-list-item { list-style: none; }
+.markdown .task-list-item-checkbox { margin-inline: -1.35rem .3rem; width: 1rem; }
+.markdown hr { border: 0; border-top: 1px solid var(--border); margin: 2rem 0; }
 .markdown a { text-underline-offset: .2em; }
 .markdown .heading-anchor {
   margin-left: .45rem;
@@ -349,6 +371,35 @@ main > section > h1, .page-heading h1 {
 }
 
 .markdown blockquote > :last-child { margin-bottom: 0; }
+.markdown .callout {
+  background: var(--surface);
+  border-radius: 0 .5rem .5rem 0;
+  padding: .85rem 1rem;
+  color: var(--text);
+}
+
+.markdown .callout-note { border-color: var(--blue); }
+.markdown .callout-tip { border-color: var(--green); }
+.markdown .callout-warning { border-color: var(--orange); }
+.callout-label { font-weight: 650; margin-bottom: .2rem; }
+
+.text-red { color: var(--red); }
+.text-orange { color: var(--orange); }
+.text-yellow { color: var(--yellow); }
+.text-green { color: var(--green); }
+.text-blue { color: var(--blue); }
+.text-purple { color: var(--purple); }
+.text-gray { color: var(--gray); }
+
+.table-scroll { max-width: 100%; overflow-x: auto; margin-block: 1rem; }
+.markdown table { border-collapse: collapse; min-width: 100%; font-size: .94rem; }
+.markdown th { background: var(--surface); }
+.markdown th, .markdown td {
+  border: 1px solid var(--border);
+  text-align: start;
+  padding: .45rem .75rem;
+}
+
 .markdown code { font: .84rem/1.65 'JetBrains Mono Variable', monospace; }
 .markdown :not(pre) > code { background: var(--surface); padding: .13em .33em; }
 .markdown pre {
