@@ -8,6 +8,19 @@ export function isOnPath(href: string, active: string) {
   return active === href || active.startsWith(href + '/');
 }
 
+export type FolderOption = { path: string[]; label: string };
+
+export function folderOptions(items: TreeItem[], parents: string[] = []): FolderOption[] {
+  const options: FolderOption[] = [];
+  for (const item of items) {
+    if (item.kind !== 'folder') continue;
+    const titles = [...parents, item.title];
+    options.push({ path: item.path, label: titles.join(' / ') });
+    options.push(...folderOptions(item.children, titles));
+  }
+  return options;
+}
+
 export function findTrail(items: TreeItem[], path: string[]) {
   const trail: TreeItem[] = [];
 

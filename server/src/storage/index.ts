@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readMarkdown } from '../markdown/front-matter.js';
 import { isImageName, isSlug, slugTitle } from './names.js';
 
-const maxMarkdown = 2 * 1024 * 1024;
+export const maxMarkdown = 2 * 1024 * 1024;
 const maxImage = 10 * 1024 * 1024;
 const maxDepth = 3;
 
@@ -37,7 +37,7 @@ function pageSummary(path: string[], modified: Date, title?: string): PageSummar
   };
 }
 
-async function libraryFolder(directory: string, parts: string[]) {
+export async function libraryFolder(directory: string, parts: string[]) {
   if (!isFolderPath(parts)) return;
   const root = await lstat(directory);
   if (!root.isDirectory()) return;
@@ -152,7 +152,7 @@ async function readMetadata(root: string, parts: string[]): Promise<FolderMetada
   return { title, order: [...order] };
 }
 
-async function readSection(root: string, parts: string[]): Promise<{ title?: string; items: TreeItem[] }> {
+export async function readSection(root: string, parts: string[]): Promise<{ title?: string; items: TreeItem[] }> {
   const directory = await libraryFolder(root, parts);
   if (!directory) return { items: [] };
   const { title, order } = await readMetadata(root, parts);

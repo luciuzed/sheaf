@@ -1,3 +1,5 @@
+import { Plus } from 'lucide-react';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '../../../components/breadcrumbs';
 import { ContentList } from '../../../components/content-list';
@@ -11,11 +13,11 @@ type Route = { params: Promise<{ path: string[] }> };
 
 async function currentItem({ params }: Route) {
   const { path } = await params;
-  const { items } = await getLibrary();
+  const { items, readOnly } = await getLibrary();
   const trail = findTrail(items, path);
   const item = trail.at(-1);
   if (!item) notFound();
-  return { item, trail };
+  return { item, trail, readOnly };
 }
 
 export async function generateMetadata(route: Route) {
@@ -24,12 +26,21 @@ export async function generateMetadata(route: Route) {
 }
 
 export default async function DocsPage(route: Route) {
-  const { item, trail } = await currentItem(route);
+  const { item, trail, readOnly } = await currentItem(route);
   if (item.kind === 'folder') {
+    const parent = encodeURIComponent(item.path.join('/'));
     return (
       <section>
         <Breadcrumbs trail={trail} />
         <h1>{item.title}</h1>
+        {!readOnly && item.path.length < 3 && (
+          <div className="action-row">
+            <Link className="button" href={`/new?mode=folder&folder=${parent}`}>
+              <Plus size={16} aria-hidden />
+              {item.path.length === 1 ? 'New subsection' : 'New topic'}
+            </Link>
+          </div>
+        )}
         <ContentList items={item.children} />
       </section>
     );

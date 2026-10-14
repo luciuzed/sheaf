@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import { cache } from 'react';
 import type { Heading } from '../../server/src/markdown/renderer.js';
 import type { PageSummary, TreeItem } from '../../server/src/storage/index.js';
@@ -15,7 +16,11 @@ async function get<T>(path: string): Promise<T> {
   const port = process.env.PORT ?? '8080';
   const host = process.env.SHEAF_HOST ?? '127.0.0.1';
   const address = host === '0.0.0.0' ? '127.0.0.1' : host;
-  const response = await fetch(`http://${address}:${port}/api/${path}`, { cache: 'no-store' });
+  const session = await cookies();
+  const response = await fetch(`http://${address}:${port}/api/${path}`, {
+    cache: 'no-store',
+    headers: { cookie: session.toString() },
+  });
 
   if (response.status === 404) notFound();
   if (!response.ok) throw new Error('Could not load the library.');

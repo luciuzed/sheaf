@@ -1,6 +1,6 @@
 'use client';
 
-import { BookOpen, ChevronRight, Menu, X } from 'lucide-react';
+import { BookOpen, ChevronRight, Menu, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -65,10 +65,11 @@ function Sidebar({ items, active }: BranchProps) {
 
 type ShellProps = {
   items: TreeItem[];
+  readOnly: boolean;
   children: ReactNode;
 };
 
-export function Shell({ items, children }: ShellProps) {
+export function Shell({ items, readOnly, children }: ShellProps) {
   const active = usePathname();
   const drawer = useRef<HTMLDialogElement>(null);
 
@@ -92,6 +93,14 @@ export function Shell({ items, children }: ShellProps) {
           <BookOpen size={24} aria-hidden />
           Sheaf
         </Link>
+        {readOnly ? (
+          <span className="library-status">Read-only</span>
+        ) : (
+          <Link className="button primary" href="/new?mode=folder">
+            <Plus size={17} aria-hidden />
+            New section
+          </Link>
+        )}
         <button
           className="mobile-menu"
           type="button"

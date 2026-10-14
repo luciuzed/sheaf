@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in - Sheaf</title>
+  <style>
+    /* shared theme */
+    @font-face {
+      font-family: 'DM Sans Variable';
+      font-weight: 100 1000;
+      src: url(data:font/woff2;base64,DM_SANS_FONT) format('woff2');
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      min-height: 100dvh;
+      padding: 1rem;
+    }
+
+    main {
+      width: min(100%, 25rem);
+      padding: clamp(1.5rem, 6vw, 2.25rem);
+      border: 1px solid var(--border);
+      border-radius: .55rem;
+    }
+
+    h1 {
+      margin: 1.75rem 0 .35rem;
+      color: var(--strong);
+      font-size: 1.875rem;
+      letter-spacing: -.045em;
+      line-height: 1.2;
+    }
+
+    p { margin: 0 0 1.5rem; color: var(--muted); font-size: .95rem; }
+    form { display: grid; gap: 1rem; }
+    .field { font-size: .94rem; }
+    .field input { min-height: 2.75rem; font-size: 1rem; }
+    .remember { display: flex; align-items: center; gap: .5rem; font-size: .9rem; cursor: pointer; }
+    .remember input { margin: 0; width: 1rem; height: 1rem; accent-color: #39805b; }
+    .button { margin-top: .5rem; min-height: 2.75rem; }
+    .error { font-size: .9rem; }
+    .error:empty { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="site-title">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 5v16"/>
+        <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/>
+      </svg>
+      Sheaf
+    </div>
+    <h1>Welcome back</h1>
+    <p>Sign in with your admin account.</p>
+    <form method="post" action="/api/login">
+      <label class="field">
+        Username
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+      </label>
+      <label class="field">
+        Password
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="remember"><input type="checkbox" name="remember" checked>Stay signed in for 7 days</label>
+      <div class="error" role="alert"></div>
+      <button class="button primary" type="submit">Sign in</button>
+    </form>
+  </main>
+  <script>
+    const form = document.querySelector('form');
+    const button = form.querySelector('button');
+    const error = form.querySelector('[role=alert]');
+
+    async function login(event) {
+      event.preventDefault();
+      button.disabled = true;
+      error.textContent = '';
+      const fields = new FormData(form);
+      try {
+        const response = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Sheaf': '1' },
+          body: JSON.stringify({
+            username: fields.get('username').trim(),
+            password: fields.get('password'),
+            remember: fields.has('remember'),
+          }),
+        });
+        if (response.ok) {
+          location.replace('/');
+          return;
+        }
+        const result = await response.json();
+        error.textContent = result.message;
+      } catch {
+        error.textContent = 'Could not reach Sheaf. Please try again.';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    form.addEventListener('submit', login);
+  </script>
+</body>
+</html>

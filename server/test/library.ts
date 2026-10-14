@@ -4,15 +4,17 @@ import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { createApp } from '../src/app.js';
 
-export async function openLibrary() {
+export async function libraryDirectory() {
   const root = await mkdtemp(join(tmpdir(), 'sheaf-'));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+export async function openLibrary() {
+  const root = await libraryDirectory();
   const directory = join(root, 'notes');
   const app = await createApp(directory);
-
-  onTestFinished(async () => {
-    await app.close();
-    await rm(root, { recursive: true, force: true });
-  });
+  onTestFinished(() => app.close());
 
   return { app, directory, root };
 }

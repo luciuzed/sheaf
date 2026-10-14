@@ -1,11 +1,19 @@
 import { mkdir, opendir } from 'node:fs/promises';
 import Fastify, { type FastifyServerOptions } from 'fastify';
+import { z } from 'zod';
+import { RequestError } from './errors.js';
 import { imageType } from './markdown/images.js';
 import { renderMarkdown } from './markdown/renderer.js';
 import { imageNames, isFolderPath, isPagePath, isReadOnly, readImage, readPage, readTree } from './storage/index.js';
 import { isImageName } from './storage/names.js';
+import { createFolder } from './storage/folders.js';
 
 type PathRoute = { Params: { '*': string } };
+
+const folderInput = z.object({
+  title: z.string().trim().min(1).max(200),
+  parent: z.array(z.string()).max(2).default([]),
+});
 
 function pageImages(folder: string[], names: string[]) {
   const urls = new Map<string, string>();
@@ -20,9 +28,30 @@ export async function createApp(directory: string, options: FastifyServerOptions
   await mkdir(directory, { recursive: true });
   const app = Fastify(options);
 
-  app.addHook('onRequest', async (_request, reply) => {
+  app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
+
+    if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    if (request.headers['x-sheaf'] !== '1') {
+      throw new RequestError(403, 'This request requires the X-Sheaf header.');
+    }
+  });
+
+  app.setErrorHandler((error: Error & { code?: string; statusCode?: number }, request, reply) => {
+    if (error.code === 'EACCES' || error.code === 'EROFS' || error.code === 'EPERM') {
+      return reply.code(403).send({ message: 'Permission denied. Check the folder permissions.' });
+    }
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
+      return reply.code(404).send({ message: 'Folder not found.' });
+    }
+    if (error.code === 'EEXIST') {
+      return reply.code(409).send({ message: 'That name is already in use.' });
+    }
+
+    const status = error.statusCode ?? 500;
+    const message = status >= 500 ? 'The server could not complete this request.' : error.message;
+    return reply.code(status).send({ message });
   });
 
   app.get('/api/health', async (_request, reply) => {
@@ -45,6 +74,25 @@ export async function createApp(directory: string, options: FastifyServerOptions
     } catch {
       return reply.code(503).send({ message: 'Cannot read the Markdown folder.' });
     }
+  });
+
+  // Two writes to the same parent must not overwrite each other's folder order.
+  let lastWrite = Promise.resolve();
+  function write<T>(operation: () => Promise<T>) {
+    const result = lastWrite.then(operation);
+    lastWrite = result.then(() => {}, () => {});
+    return result;
+  }
+
+  app.post('/api/folders', async (request, reply) => {
+    const input = folderInput.safeParse(request.body);
+    if (!input.success) {
+      throw new RequestError(400, 'Enter a title of up to 200 characters and choose a valid parent folder.');
+    }
+
+    const { title, parent } = input.data;
+    const path = await write(() => createFolder(directory, parent, title));
+    return reply.code(201).send({ path });
   });
 
   app.get<PathRoute>('/api/pages/*', async (request, reply) => {

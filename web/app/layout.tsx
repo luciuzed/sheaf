@@ -14,12 +14,12 @@ export const metadata = {
 export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { items } = await getLibrary();
+  const { items, readOnly } = await getLibrary();
 
   return (
     <html lang="en">
       <body>
-        <Shell items={items}>{children}</Shell>
+        <Shell items={items} readOnly={readOnly}>{children}</Shell>
       </body>
     </html>
   );
