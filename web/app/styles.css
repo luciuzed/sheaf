@@ -402,10 +402,48 @@ main > section > h1, .page-heading h1 {
 
 .markdown code { font: .84rem/1.65 'JetBrains Mono Variable', monospace; }
 .markdown :not(pre) > code { background: var(--surface); padding: .13em .33em; }
-.markdown pre {
-  overflow-x: auto;
+.code-block {
+  margin: 1.1rem 0;
   background: var(--surface);
-  padding: .9rem 1rem;
   border: 1px solid var(--border);
   border-radius: .5rem;
+}
+
+.code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .35rem .75rem;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  font: .74rem 'JetBrains Mono Variable', monospace;
+}
+
+.code-header button {
+  padding: .2rem .44rem;
+  border: 1px solid var(--border);
+  border-radius: .25rem;
+  color: inherit;
+  background: var(--background);
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.code-block pre {
+  margin: 0;
+  padding: .9rem 1rem;
+  overflow-x: auto;
+  font: .84rem/1.65 'JetBrains Mono Variable', monospace;
+  tab-size: 4;
+}
+
+.shiki span { color: var(--shiki-dark, inherit); }
+
+@media (prefers-color-scheme: light) {
+  .shiki span { color: var(--shiki-light, inherit); }
+}
+
+@media (hover: none) {
+  .code-header button { min-height: 2.75rem; min-width: 2.75rem; }
 }

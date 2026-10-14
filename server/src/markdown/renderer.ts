@@ -1,5 +1,6 @@
 import MarkdownIt, { type Token } from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
+import { bundledLanguages, codeToHtml, type BundledLanguage } from 'shiki';
 import { addFormatting } from './formatting.js';
 
 export type Heading = {
@@ -67,7 +68,44 @@ markdown.renderer.rules.heading_close = (tokens, index, options, env, renderer) 
   return `<a class="heading-anchor" href="${href}" aria-label="Link to this heading">#</a>` + close;
 };
 
-export function renderMarkdown(body: string) {
+function codeLanguage(token: Token) {
+  return token.info.trim().split(/\s/, 1)[0];
+}
+
+async function highlightCode(token: Token) {
+  const language = codeLanguage(token).toLowerCase();
+  if (!Object.hasOwn(bundledLanguages, language)) return;
+
+  const html = await codeToHtml(token.content, {
+    lang: language as BundledLanguage,
+    themes: { light: 'github-light', dark: 'github-dark' },
+    defaultColor: false,
+  });
+  token.meta = { html };
+}
+
+function renderCode(tokens: Token[], index: number) {
+  const token = tokens[index];
+  const label = markdown.utils.escapeHtml(codeLanguage(token) || 'Text');
+  let code = token.meta?.html;
+  if (!code) {
+    const text = markdown.utils.escapeHtml(token.content);
+    code = `<pre><code>${text}</code></pre>`;
+  }
+
+  return `<div class="code-block">
+    <div class="code-header">
+      <span>${label}</span>
+      <button type="button" data-copy-code>Copy</button>
+    </div>
+    ${code}
+  </div>\n`;
+}
+
+markdown.renderer.rules.fence = renderCode;
+markdown.renderer.rules.code_block = renderCode;
+
+export async function renderMarkdown(body: string) {
   const tokens = markdown.parse(body, {});
   const headings: Heading[] = [];
   // Keep heading links separate from the reader's own navigation targets.
@@ -85,6 +123,10 @@ export function renderMarkdown(body: string) {
 
     token.attrSet('id', id);
   }
+
+  // MarkdownIt renders synchronously, so prepare the highlighted blocks first.
+  const fences = tokens.filter(token => token.type === 'fence');
+  await Promise.all(fences.map(highlightCode));
 
   const html = markdown.renderer.render(tokens, markdown.options, {});
   return { html, headings };

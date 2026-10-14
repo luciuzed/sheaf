@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '../../../components/breadcrumbs';
 import { ContentList } from '../../../components/content-list';
+import { MarkdownView } from '../../../components/markdown-view';
 import { PageDate } from '../../../components/page-date';
 import { TableOfContents } from '../../../components/table-of-contents';
 import { findTrail } from '../../../lib/content';
@@ -43,7 +44,7 @@ export default async function DocsPage(route: Route) {
           <h1>{page.title}</h1>
           <div className="page-meta">Updated <PageDate value={page.updatedAt} time /></div>
         </header>
-        <div className="markdown" dangerouslySetInnerHTML={{ __html: page.html }} />
+        <MarkdownView html={page.html} />
       </article>
       {page.headings.length > 0 && <TableOfContents headings={page.headings} />}
     </div>
