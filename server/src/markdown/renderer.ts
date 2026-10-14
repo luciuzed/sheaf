@@ -2,6 +2,7 @@ import MarkdownIt, { type Token } from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
 import { bundledLanguages, codeToHtml, type BundledLanguage } from 'shiki';
 import { addFormatting } from './formatting.js';
+import { imageReference } from '../storage/names.js';
 
 export type Heading = {
   id: string;
@@ -23,8 +24,23 @@ markdown.validateLink = url => {
   return validateLink(url);
 };
 
+type ImageUrl = (name: string) => string | undefined;
+const renderImage = markdown.renderer.rules.image!;
+
 markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
-  const children = tokens[index].children ?? [];
+  const image = tokens[index];
+  const name = imageReference(String(image.attrGet('src') ?? ''));
+  const imageUrl = env?.imageUrl as ImageUrl | undefined;
+  if (name && imageUrl) {
+    const url = imageUrl(name);
+    if (url) {
+      image.attrSet('src', url);
+      image.attrSet('loading', 'lazy');
+      return renderImage(tokens, index, options, env, renderer);
+    }
+  }
+
+  const children = image.children ?? [];
   const alt = renderer.renderInlineAsText(children, options, env);
   const label = markdown.utils.escapeHtml(alt || 'Image unavailable');
   return `<span class="image-unavailable">${label}</span>`;
@@ -105,7 +121,7 @@ function renderCode(tokens: Token[], index: number) {
 markdown.renderer.rules.fence = renderCode;
 markdown.renderer.rules.code_block = renderCode;
 
-export async function renderMarkdown(body: string) {
+export async function renderMarkdown(body: string, imageUrl?: ImageUrl) {
   const tokens = markdown.parse(body, {});
   const headings: Heading[] = [];
   // Keep heading links separate from the reader's own navigation targets.
@@ -128,6 +144,6 @@ export async function renderMarkdown(body: string) {
   const fences = tokens.filter(token => token.type === 'fence');
   await Promise.all(fences.map(highlightCode));
 
-  const html = markdown.renderer.render(tokens, markdown.options, {});
+  const html = markdown.renderer.render(tokens, markdown.options, { imageUrl });
   return { html, headings };
 }

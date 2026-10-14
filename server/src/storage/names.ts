@@ -1,3 +1,5 @@
+import { extname } from 'node:path';
+
 const reservedNames = new Set(['con', 'prn', 'aux', 'nul']);
 
 export function isSlug(name: string) {
@@ -18,4 +20,20 @@ export function isSlug(name: string) {
 export function slugTitle(slug: string) {
   const words = slug.replace(/[-_]+/g, ' ').trim();
   return words.replace(/\b\w/g, letter => letter.toUpperCase()) || slug;
+}
+
+const imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'];
+
+export function isImageName(name: string) {
+  return isSlug(name) && imageExtensions.includes(extname(name).toLowerCase());
+}
+
+export function imageReference(url: string) {
+  const local = url.startsWith('./') ? url.slice(2) : url;
+  try {
+    const name = decodeURIComponent(local);
+    if (isImageName(name)) return name;
+  } catch {
+    return undefined;
+  }
 }

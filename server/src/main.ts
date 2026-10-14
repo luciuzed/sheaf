@@ -19,7 +19,7 @@ const app = await createApp(directory, {
   serverFactory(serveApi) {
     return createServer((request, response) => {
       const path = request.url?.split('?')[0] ?? '/';
-      if (path === '/api' || path.startsWith('/api/')) {
+      if (path === '/api' || path.startsWith('/api/') || path.startsWith('/files/')) {
         serveApi(request, response);
         return;
       }

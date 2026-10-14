@@ -3,6 +3,31 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { openLibrary } from './library.js';
 
+test('a section can have a custom title and page order', async () => {
+  const { app, directory } = await openLibrary();
+  const folder = join(directory, 'linux');
+  await mkdir(folder);
+  await writeFile(join(folder, 'commands.md'), 'Examples');
+  await writeFile(join(folder, 'setup.md'), 'Install');
+  const metadata = { title: 'Linux Guides', order: ['setup'] };
+  await writeFile(join(folder, '_meta.json'), JSON.stringify(metadata));
+
+  const response = await app.inject('/api/tree');
+  const section = response.json().items[0];
+  expect(section.title).toBe('Linux Guides');
+  expect(section.children[0].slug).toBe('setup');
+  expect(section.children[1].slug).toBe('commands');
+});
+
+test('invalid metadata leaves the library readable', async () => {
+  const { app, directory } = await openLibrary();
+  await writeFile(join(directory, '_meta.json'), '{');
+  await writeFile(join(directory, 'welcome.md'), 'Welcome');
+
+  const response = await app.inject('/api/tree');
+  expect(response.json().items[0].slug).toBe('welcome');
+});
+
 test('a new library is empty and writable', async () => {
   const { app } = await openLibrary();
   const response = await app.inject('/api/tree');

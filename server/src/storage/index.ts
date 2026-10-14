@@ -2,9 +2,10 @@ import { constants } from 'node:fs';
 import { access, lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readMarkdown } from '../markdown/front-matter.js';
-import { isSlug, slugTitle } from './names.js';
+import { isImageName, isSlug, slugTitle } from './names.js';
 
 const maxMarkdown = 2 * 1024 * 1024;
+const maxImage = 10 * 1024 * 1024;
 const maxDepth = 3;
 
 type LibraryItem = {
@@ -17,9 +18,12 @@ export type PageSummary = LibraryItem & { kind: 'page'; updatedAt: string };
 export type Folder = LibraryItem & { kind: 'folder'; children: TreeItem[] };
 export type TreeItem = Folder | PageSummary;
 
+export function isFolderPath(parts: string[]) {
+  return parts.length <= maxDepth && parts.every(isSlug);
+}
+
 export function isPagePath(parts: string[]) {
-  const folderCount = parts.length - 1;
-  return folderCount >= 0 && folderCount <= maxDepth && parts.every(isSlug);
+  return parts.length > 0 && parts.length <= maxDepth + 1 && parts.every(isSlug);
 }
 
 function pageSummary(path: string[], modified: Date, title?: string): PageSummary {
@@ -33,21 +37,24 @@ function pageSummary(path: string[], modified: Date, title?: string): PageSummar
   };
 }
 
-async function openPage(directory: string, parts: string[]) {
+async function libraryFolder(directory: string, parts: string[]) {
+  if (!isFolderPath(parts)) return;
   const root = await lstat(directory);
   if (!root.isDirectory()) return;
 
   let folder = directory;
-  for (const name of parts.slice(0, -1)) {
+  for (const name of parts) {
     folder = join(folder, name);
     const info = await lstat(folder);
     if (!info.isDirectory()) return;
   }
 
-  const slug = parts[parts.length - 1];
-  const filename = join(folder, slug + '.md');
+  return folder;
+}
+
+async function openFile(filename: string, limit: number) {
   const info = await lstat(filename);
-  if (!info.isFile() || info.size > maxMarkdown) return;
+  if (!info.isFile() || info.size > limit) return;
 
   const noFollow = process.platform === 'win32' ? 0 : constants.O_NOFOLLOW;
   const file = await open(filename, constants.O_RDONLY | noFollow);
@@ -55,31 +62,59 @@ async function openPage(directory: string, parts: string[]) {
     // The file may have been replaced between checking the path and opening it.
     const current = await file.stat();
     if (current.dev !== info.dev || current.ino !== info.ino) return;
-    if (current.size > maxMarkdown) return;
+    if (current.size > limit) return;
 
     const buffer = Buffer.alloc(current.size + 1);
     const { bytesRead } = await file.read(buffer);
     if (bytesRead !== current.size) return;
 
-    const markdown = buffer.toString('utf8', 0, bytesRead);
-    const { title, body } = readMarkdown(markdown);
-    const summary = pageSummary(parts, current.mtime, title);
-    return { summary, markdown, body };
+    return { bytes: buffer.subarray(0, bytesRead), modified: current.mtime };
   } finally {
     await file.close();
   }
 }
 
-export async function readPage(directory: string, parts: string[]) {
-  if (!isPagePath(parts)) return;
-
+async function readFile(root: string, parts: string[], name: string, limit: number) {
   try {
-    return await openPage(directory, parts);
+    const folder = await libraryFolder(root, parts);
+    if (!folder) return;
+    return await openFile(join(folder, name), limit);
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return;
     throw error;
   }
+}
+
+export async function readPage(root: string, parts: string[]) {
+  if (!isPagePath(parts)) return;
+
+  const slug = parts[parts.length - 1];
+  const file = await readFile(root, parts.slice(0, -1), slug + '.md', maxMarkdown);
+  if (!file) return;
+
+  const markdown = file.bytes.toString('utf8');
+  const { title, body } = readMarkdown(markdown);
+  const summary = pageSummary(parts, file.modified, title);
+  return { summary, markdown, body };
+}
+
+export async function readImage(root: string, parts: string[], name: string) {
+  if (!isImageName(name)) return;
+  const file = await readFile(root, parts, name, maxImage);
+  return file?.bytes;
+}
+
+export async function imageNames(root: string, parts: string[]) {
+  const folder = await libraryFolder(root, parts);
+  if (!folder) return [];
+
+  const entries = await readdir(folder, { withFileTypes: true });
+  const names = [];
+  for (const entry of entries) {
+    if (entry.isFile() && isImageName(entry.name)) names.push(entry.name);
+  }
+  return names.sort();
 }
 
 export async function isReadOnly(directory: string) {
@@ -93,8 +128,34 @@ export async function isReadOnly(directory: string) {
   }
 }
 
-export async function readTree(root: string, parts: string[] = []): Promise<TreeItem[]> {
-  const directory = join(root, ...parts);
+type FolderMetadata = { title?: string; order: string[] };
+
+async function readMetadata(root: string, parts: string[]): Promise<FolderMetadata> {
+  const file = await readFile(root, parts, '_meta.json', maxMarkdown);
+  if (!file) return { order: [] };
+
+  let data;
+  try {
+    data = JSON.parse(file.bytes.toString('utf8'));
+  } catch {
+    // A broken metadata file shouldn't hide the pages in this folder.
+    return { order: [] };
+  }
+
+  const title = typeof data?.title === 'string' ? data.title : undefined;
+  const order = new Set<string>();
+  if (Array.isArray(data?.order)) {
+    for (const slug of data.order) {
+      if (typeof slug === 'string' && isSlug(slug)) order.add(slug);
+    }
+  }
+  return { title, order: [...order] };
+}
+
+async function readSection(root: string, parts: string[]): Promise<{ title?: string; items: TreeItem[] }> {
+  const directory = await libraryFolder(root, parts);
+  if (!directory) return { items: [] };
+  const { title, order } = await readMetadata(root, parts);
   const entries = await readdir(directory, { withFileTypes: true });
   const folders = entries.filter(entry => entry.isDirectory());
   const folderNames = new Set(folders.map(folder => folder.name));
@@ -106,8 +167,9 @@ export async function readTree(root: string, parts: string[] = []): Promise<Tree
       if (!isSlug(slug)) continue;
 
       const path = [...parts, slug];
-      const children = await readTree(root, path);
-      items.push({ kind: 'folder', slug, title: slugTitle(slug), path, children });
+      const section = await readSection(root, path);
+      const title = section.title ?? slugTitle(slug);
+      items.push({ kind: 'folder', slug, title, path, children: section.items });
     }
   }
 
@@ -122,5 +184,17 @@ export async function readTree(root: string, parts: string[] = []): Promise<Tree
     if (page) items.push(page.summary);
   }
 
-  return items.sort((a, b) => a.slug.localeCompare(b.slug, 'en'));
+  const positions = new Map(order.map((slug, index) => [slug, index]));
+  items.sort((a, b) => {
+    const first = positions.get(a.slug) ?? order.length;
+    const second = positions.get(b.slug) ?? order.length;
+    if (first !== second) return first - second;
+    return a.slug.localeCompare(b.slug, 'en');
+  });
+  return { title, items };
+}
+
+export async function readTree(root: string) {
+  const section = await readSection(root, []);
+  return section.items;
 }
