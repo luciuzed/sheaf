@@ -2,9 +2,10 @@ import { mkdir, opendir } from 'node:fs/promises';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
 import { RequestError } from './errors.js';
+import { readMarkdown } from './markdown/front-matter.js';
 import { imageType } from './markdown/images.js';
 import { renderMarkdown } from './markdown/renderer.js';
-import { imageNames, isFolderPath, isPagePath, isReadOnly, readImage, readPage, readTree } from './storage/index.js';
+import { imageNames, isFolderPath, isPagePath, isReadOnly, maxMarkdown, readImage, readPage, readTree } from './storage/index.js';
 import { isImageName } from './storage/names.js';
 import { createFolder } from './storage/folders.js';
 import { createPage } from './storage/pages.js';
@@ -15,6 +16,11 @@ const titleSchema = z.string().trim().min(1).max(200);
 const folderInput = z.object({
   title: titleSchema,
   parent: z.array(z.string()).max(2).default([]),
+});
+
+const previewInput = z.object({
+  directory: z.array(z.string()).refine(isFolderPath).default([]),
+  markdown: z.string(),
 });
 
 const pageInput = z.object({
@@ -106,6 +112,21 @@ export async function createApp(directory: string, options: FastifyServerOptions
     const { title, parent } = input.data;
     const path = await write(() => createFolder(directory, parent, title));
     return reply.code(201).send({ path });
+  });
+
+  app.post('/api/preview', async request => {
+    const input = previewInput.safeParse(request.body);
+    if (!input.success) throw new RequestError(400, 'Choose a valid folder and provide Markdown.');
+
+    const { directory: folder, markdown } = input.data;
+    if (Buffer.byteLength(markdown) > maxMarkdown) {
+      throw new RequestError(413, 'Markdown files are limited to 2 MB.');
+    }
+
+    const names = await imageNames(directory, folder);
+    const { title, body } = readMarkdown(markdown);
+    const rendered = await renderMarkdown(body, pageImages(folder, names));
+    return { title, ...rendered };
   });
 
   app.post('/api/pages', async request => {

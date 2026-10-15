@@ -4,6 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { savePage } from '../lib/client-api';
 import { docUrl } from '../lib/content';
+import { EditorPreview } from './editor-preview';
+import { EditorSource } from './editor-source';
 
 type EditorProps = {
   directory: string[];
@@ -18,6 +20,7 @@ export function Editor({ directory, initialTitle, onBack }: EditorProps) {
   const form = useRef<HTMLFormElement>(null);
   const [title, setTitle] = useState(initialTitle);
   const [markdown, setMarkdown] = useState('');
+  const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState('');
@@ -29,6 +32,7 @@ export function Editor({ directory, initialTitle, onBack }: EditorProps) {
       if (!event.ctrlKey && !event.metaKey) return;
       if (event.key.toLowerCase() !== 's') return;
       event.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
       form.current?.requestSubmit();
     }
 
@@ -137,9 +141,19 @@ export function Editor({ directory, initialTitle, onBack }: EditorProps) {
             </select>
           </label>
         )}
-        <textarea className="editor-input" aria-label="Markdown" autoFocus spellCheck={false}
-          value={markdown} readOnly={saving} onChange={event => setMarkdown(event.target.value)} />
       </form>
+      <div className="editor-tabs" role="group" aria-label="Editor view">
+        <button className="button" type="button" aria-pressed={tab === 'write'} onClick={() => setTab('write')}>
+          Write
+        </button>
+        <button className="button" type="button" aria-pressed={tab === 'preview'} onClick={() => setTab('preview')}>
+          Preview
+        </button>
+      </div>
+      <div className="editor-grid" data-tab={tab}>
+        <EditorSource markdown={markdown} onChange={setMarkdown} disabled={saving} />
+        <EditorPreview markdown={markdown} directory={directory} />
+      </div>
     </section>
   );
 }

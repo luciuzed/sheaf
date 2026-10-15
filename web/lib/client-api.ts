@@ -1,8 +1,9 @@
-async function post<T>(endpoint: string, data: unknown): Promise<T> {
+async function post<T>(endpoint: string, data: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Sheaf': '1' },
     body: JSON.stringify(data),
+    signal,
   });
 
   if (response.status === 401) {
@@ -12,6 +13,10 @@ async function post<T>(endpoint: string, data: unknown): Promise<T> {
   const result = await response.json();
   if (!response.ok) throw new Error(result.message ?? 'Could not complete the request.');
   return result;
+}
+
+export function previewPage(directory: string[], markdown: string, signal: AbortSignal) {
+  return post<{ html: string }>('/api/preview', { directory, markdown }, signal);
 }
 
 export async function createFolder(title: string, parent: string[]) {
