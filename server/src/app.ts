@@ -7,12 +7,25 @@ import { renderMarkdown } from './markdown/renderer.js';
 import { imageNames, isFolderPath, isPagePath, isReadOnly, readImage, readPage, readTree } from './storage/index.js';
 import { isImageName } from './storage/names.js';
 import { createFolder } from './storage/folders.js';
+import { createPage } from './storage/pages.js';
 
 type PathRoute = { Params: { '*': string } };
 
+const titleSchema = z.string().trim().min(1).max(200);
 const folderInput = z.object({
-  title: z.string().trim().min(1).max(200),
+  title: titleSchema,
   parent: z.array(z.string()).max(2).default([]),
+});
+
+const pageInput = z.object({
+  directory: z.array(z.string()).min(1).refine(isFolderPath),
+  checkOnly: z.boolean().default(false),
+  pages: z.array(z.object({
+    key: z.string().min(1).max(240),
+    title: titleSchema,
+    markdown: z.string(),
+    decision: z.literal('keep').optional(),
+  })).length(1),
 });
 
 function pageImages(folder: string[], names: string[]) {
@@ -26,7 +39,7 @@ function pageImages(folder: string[], names: string[]) {
 
 export async function createApp(directory: string, options: FastifyServerOptions = {}) {
   await mkdir(directory, { recursive: true });
-  const app = Fastify(options);
+  const app = Fastify({ bodyLimit: 5 * 1024 * 1024, ...options });
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -93,6 +106,16 @@ export async function createApp(directory: string, options: FastifyServerOptions
     const { title, parent } = input.data;
     const path = await write(() => createFolder(directory, parent, title));
     return reply.code(201).send({ path });
+  });
+
+  app.post('/api/pages', async request => {
+    const input = pageInput.safeParse(request.body);
+    if (!input.success) {
+      throw new RequestError(400, 'Choose a folder and enter a page title of up to 200 characters.');
+    }
+
+    const { directory: folder, pages, checkOnly } = input.data;
+    return write(() => createPage(directory, folder, pages[0], checkOnly));
   });
 
   app.get<PathRoute>('/api/pages/*', async (request, reply) => {

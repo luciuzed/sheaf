@@ -33,12 +33,18 @@ export default async function DocsPage(route: Route) {
       <section>
         <Breadcrumbs trail={trail} />
         <h1>{item.title}</h1>
-        {!readOnly && item.path.length < 3 && (
+        {!readOnly && (
           <div className="action-row">
-            <Link className="button" href={`/new?mode=folder&folder=${parent}`}>
+            <Link className="button primary" href={`/new?folder=${parent}`}>
               <Plus size={16} aria-hidden />
-              {item.path.length === 1 ? 'New subsection' : 'New topic'}
+              New page
             </Link>
+            {item.path.length < 3 && (
+              <Link className="button" href={`/new?mode=folder&folder=${parent}`}>
+                <Plus size={16} aria-hidden />
+                {item.path.length === 1 ? 'New subsection' : 'New topic'}
+              </Link>
+            )}
           </div>
         )}
         <ContentList items={item.children} />

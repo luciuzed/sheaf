@@ -69,6 +69,37 @@ type ShellProps = {
   children: ReactNode;
 };
 
+function NewMenu() {
+  const menu = useRef<HTMLDetailsElement>(null);
+
+  function close() {
+    if (menu.current) menu.current.open = false;
+  }
+
+  useEffect(() => {
+    function closeOutside(event: MouseEvent) {
+      if (event.target instanceof Node && !menu.current?.contains(event.target)) close();
+    }
+
+    document.addEventListener('click', closeOutside);
+    return () => document.removeEventListener('click', closeOutside);
+  }, []);
+
+  return (
+    <details className="new-menu" ref={menu} onKeyDown={event => {
+      if (event.key !== 'Escape') return;
+      close();
+      menu.current?.querySelector('summary')?.focus();
+    }}>
+      <summary className="button primary"><Plus size={17} aria-hidden />New</summary>
+      <div className="new-menu-panel" onClick={close}>
+        <Link href="/new">New page</Link>
+        <Link href="/new?mode=folder">New section</Link>
+      </div>
+    </details>
+  );
+}
+
 export function Shell({ items, readOnly, children }: ShellProps) {
   const active = usePathname();
   const drawer = useRef<HTMLDialogElement>(null);
@@ -93,14 +124,8 @@ export function Shell({ items, readOnly, children }: ShellProps) {
           <BookOpen size={24} aria-hidden />
           Sheaf
         </Link>
-        {readOnly ? (
-          <span className="library-status">Read-only</span>
-        ) : (
-          <Link className="button primary" href="/new?mode=folder">
-            <Plus size={17} aria-hidden />
-            New section
-          </Link>
-        )}
+        {readOnly && <span className="library-status">Read-only</span>}
+        {!readOnly && <NewMenu />}
         <button
           className="mobile-menu"
           type="button"

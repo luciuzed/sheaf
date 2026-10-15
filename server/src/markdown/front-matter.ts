@@ -1,9 +1,16 @@
-import { isMap, parseDocument } from 'yaml';
+import { isMap, parseDocument, stringify } from 'yaml';
 
 type Markdown = {
   title?: string;
   body: string;
 };
+
+export function writeMarkdown(title: string, body: string) {
+  const metadata = stringify({ title }, { lineWidth: 0 });
+  const normalized = body.replace(/\r\n?/g, '\n');
+  const content = normalized.replace(/^(?:[ \t]*\n)+/, '');
+  return `---\n${metadata}---\n\n${content}`;
+}
 
 export function readMarkdown(markdown: string): Markdown {
   const source = markdown.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');

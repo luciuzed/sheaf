@@ -1,4 +1,4 @@
-import { FileText, FolderPlus } from 'lucide-react';
+import { FileText, FolderPlus, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { PageDate } from '../components/page-date';
 import { docUrl, recentPages } from '../lib/content';
@@ -13,6 +13,10 @@ export default async function Home() {
       <h1>Documentation</h1>
       {!readOnly && (
         <div className="action-row">
+          <Link className="button primary" href="/new">
+            <Plus size={17} aria-hidden />
+            New page
+          </Link>
           <Link className="button" href="/new?mode=folder">
             <FolderPlus size={16} aria-hidden />
             New section
@@ -22,7 +26,7 @@ export default async function Home() {
       {recent.length === 0 && (
         <div className="empty-state">
           <h2>No Markdown pages yet</h2>
-          <p>Add Markdown files to the folder and refresh this page.</p>
+          <p>{readOnly ? 'Add Markdown files to the folder and refresh this page.' : 'Create a page or add Markdown files to this folder.'}</p>
           {!readOnly && items.length === 0 && (
             <Link className="button" href="/new?mode=folder">Create your first section</Link>
           )}

@@ -5,7 +5,7 @@ import { RequestError } from '../errors.js';
 import { isFolderPath, isReadOnly, libraryFolder, maxMarkdown, readSection } from './index.js';
 import { slugFor } from './names.js';
 
-async function saveMetadata(folder: string, title: string | undefined, order: string[]) {
+export async function saveMetadata(folder: string, title: string | undefined, order: string[]) {
   const contents = JSON.stringify({ title, order }, null, 2) + '\n';
   if (Buffer.byteLength(contents) > maxMarkdown) {
     throw new RequestError(400, 'The folder metadata is too large.');
