@@ -4,6 +4,7 @@ import { RequestError } from '../errors.js';
 import { updateMarkdown, writeMarkdown } from '../markdown/front-matter.js';
 import { replaceFile, saveMetadata } from './folders.js';
 import { isReadOnly, libraryFolder, maxMarkdown, readPage, readSection } from './index.js';
+import type { readSubmission } from '../uploads.js';
 import { slugFor } from './names.js';
 
 type PageInput = {
@@ -26,7 +27,7 @@ function nextFreeSlug(base: string, taken: Set<string>) {
 
 type Section = { title?: string; order: string[] };
 
-async function writeNewPage(folder: string, slug: string, contents: string, section: Section) {
+async function writeNewPage(folder: string, slug: string, contents: string, section?: Section) {
   const filename = join(folder, slug + '.md');
 
   // Another editor could have created the file since we checked the name.
@@ -38,7 +39,7 @@ async function writeNewPage(folder: string, slug: string, contents: string, sect
     } finally {
       await file.close();
     }
-    await saveMetadata(folder, section.title, section.order);
+    if (section) await saveMetadata(folder, section.title, section.order);
   } catch (error) {
     await unlink(filename);
     throw error;
@@ -51,40 +52,80 @@ function checkSize(contents: string) {
   }
 }
 
-export async function createPage(root: string, directory: string[], page: PageInput, checkOnly: boolean) {
+type Submission = Awaited<ReturnType<typeof readSubmission>>;
+type PageWrite = { slug: string; contents: string; original?: string };
+
+async function saveBatch(root: string, directory: string[], folder: string, writes: PageWrite[]) {
+  const section = await readSection(root, directory);
+  const order = section.items.map(item => item.slug);
+  const saved: PageWrite[] = [];
+
+  try {
+    for (const page of writes) {
+      if (page.original !== undefined) {
+        await replaceFile(folder, page.slug + '.md', page.contents);
+      } else {
+        await writeNewPage(folder, page.slug, page.contents);
+        order.push(page.slug);
+      }
+      saved.push(page);
+    }
+    if (order.length !== section.items.length) await saveMetadata(folder, section.title, order);
+  } catch (error) {
+    // Undo earlier pages if a later file or the folder order couldn't be saved.
+    for (const page of saved.reverse()) {
+      const filename = page.slug + '.md';
+      if (page.original === undefined) await unlink(join(folder, filename));
+      else await replaceFile(folder, filename, page.original);
+    }
+    throw error;
+  }
+}
+
+export async function createPages(root: string, submission: Submission) {
+  const { directory, drafts, errors, checkOnly } = submission;
   const folder = await libraryFolder(root, directory);
   if (!folder) throw new RequestError(404, 'Folder not found.');
   if (await isReadOnly(root)) throw new RequestError(403, 'This library is read-only.');
 
-  const { key, title } = page;
-  const contents = writeMarkdown(title, page.markdown);
-  checkSize(contents);
-
   const names = await readdir(folder);
   const taken = new Set(names.map(name => name.toLowerCase().replace(/\.md$/, '')));
-  const base = slugFor(title);
+  const planned = new Set<string>();
+  const pages = [];
   const conflicts = [];
-  let slug = base;
+  const writes: PageWrite[] = [];
 
-  if (page.decision === 'keep') {
-    slug = nextFreeSlug(base, taken);
-  } else if (taken.has(base)) {
-    const existing = await readPage(root, [...directory, base]);
-    const canReplace = !!existing && !names.some(name => name.toLowerCase() === base);
-    const message = canReplace ? 'A page already uses this URL.' : 'That name is already in use.';
-    conflicts.push({ kind: 'page', key, name: base, canReplace, message });
+  for (const { key, title, markdown, decision } of drafts) {
+    const contents = writeMarkdown(title, markdown);
+    if (title.length > 200) errors.push({ file: key, message: 'The title must be 200 characters or fewer.' });
+    if (Buffer.byteLength(contents) > maxMarkdown) {
+      errors.push({ file: key, message: 'Markdown with its title must be 2 MB or smaller.' });
+    }
+
+    let slug = slugFor(title);
+    let original;
+    if (taken.has(slug)) {
+      const blocked = planned.has(slug) || names.some(name => name.toLowerCase() === slug);
+      const existing = blocked ? undefined : await readPage(root, [...directory, slug]);
+      if (decision === 'keep') {
+        slug = nextFreeSlug(slug, taken);
+      } else if (decision === 'replace' && existing) {
+        original = existing.markdown;
+      } else {
+        const message = existing ? 'A page already uses this URL.' : 'Choose Keep both to give this page its own URL.';
+        conflicts.push({ kind: 'page', key, name: slug, canReplace: !!existing, message });
+      }
+    }
+
+    planned.add(slug);
+    taken.add(slug);
+    pages.push({ key, title, path: [...directory, slug] });
+    writes.push({ slug, contents, original });
   }
 
-  const saved = !checkOnly && conflicts.length === 0;
-  if (saved) {
-    const section = await readSection(root, directory);
-    const order = section.items.map(item => item.slug);
-    order.push(slug);
-    await writeNewPage(folder, slug, contents, { title: section.title, order });
-  }
-
-  const path = [...directory, slug];
-  return { saved, pages: [{ key, title, path }], errors: [], warnings: [], conflicts };
+  const saved = !checkOnly && !errors.length && !conflicts.length;
+  if (saved) await saveBatch(root, directory, folder, writes);
+  return { saved, pages, errors, warnings: [], conflicts };
 }
 
 async function renamePage(root: string, path: string[], folder: string, slug: string, contents: string) {

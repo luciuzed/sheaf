@@ -1,4 +1,5 @@
 import { mkdir, opendir } from 'node:fs/promises';
+import multipart from '@fastify/multipart';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
 import { RequestError } from './errors.js';
@@ -9,7 +10,8 @@ import { imageNames, isFolderPath, isPagePath, isReadOnly, maxMarkdown, readImag
 import { isImageName } from './storage/names.js';
 import { createFolder, renameFolder } from './storage/folders.js';
 import { moveToTrash } from './storage/trash.js';
-import { createPage, editPage } from './storage/pages.js';
+import { readSubmission } from './uploads.js';
+import { createPages, editPage } from './storage/pages.js';
 
 type PathRoute = { Params: { '*': string } };
 
@@ -24,8 +26,7 @@ const previewInput = z.object({
   markdown: z.string(),
 });
 
-const pageInput = z.object({
-  directory: z.array(z.string()).min(1).refine(isFolderPath),
+const editInput = z.object({
   checkOnly: z.boolean().default(false),
   pages: z.array(z.object({
     key: z.string().min(1).max(240),
@@ -34,8 +35,6 @@ const pageInput = z.object({
     decision: z.literal('keep').optional(),
   })).length(1),
 });
-
-const editInput = pageInput.omit({ directory: true });
 
 function pageImages(folder: string[], names: string[]) {
   const urls = new Map<string, string>();
@@ -49,6 +48,10 @@ function pageImages(folder: string[], names: string[]) {
 export async function createApp(directory: string, options: FastifyServerOptions = {}) {
   await mkdir(directory, { recursive: true });
   const app = Fastify({ bodyLimit: 5 * 1024 * 1024, ...options });
+
+  await app.register(multipart, {
+    limits: { files: 20, fields: 1, fileSize: maxMarkdown + 1 },
+  });
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
@@ -154,13 +157,8 @@ export async function createApp(directory: string, options: FastifyServerOptions
   });
 
   app.post('/api/pages', async request => {
-    const input = pageInput.safeParse(request.body);
-    if (!input.success) {
-      throw new RequestError(400, 'Choose a folder and enter a page title of up to 200 characters.');
-    }
-
-    const { directory: folder, pages, checkOnly } = input.data;
-    return write(() => createPage(directory, folder, pages[0], checkOnly));
+    const submission = await readSubmission(request);
+    return write(() => createPages(directory, submission));
   });
 
   app.put<PathRoute>('/api/pages/*', async request => {

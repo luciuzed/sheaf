@@ -121,6 +121,16 @@ function renderCode(tokens: Token[], index: number) {
 markdown.renderer.rules.fence = renderCode;
 markdown.renderer.rules.code_block = renderCode;
 
+export function firstHeading(body: string) {
+  const tokens = markdown.parse(body, {});
+  for (const [index, token] of tokens.entries()) {
+    if (token.type !== 'heading_open' || token.tag !== 'h1' || !token.map) continue;
+    const text = headingText(tokens[index + 1].children ?? []).trim();
+    const [start, end] = token.map;
+    if (text) return { text, start, end };
+  }
+}
+
 export function referencedImages(body: string) {
   const names = new Set<string>();
   function collect(tokens: Token[]) {

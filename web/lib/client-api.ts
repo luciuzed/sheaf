@@ -1,12 +1,15 @@
 type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 async function request<T>(method: Method, endpoint: string, data?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(endpoint, {
-    method,
-    headers: data ? { 'Content-Type': 'application/json', 'X-Sheaf': '1' } : { 'X-Sheaf': '1' },
-    body: JSON.stringify(data),
-    signal,
-  });
+  const headers = new Headers({ 'X-Sheaf': '1' });
+  let body;
+  if (data instanceof FormData) {
+    body = data;
+  } else if (data !== undefined) {
+    headers.set('Content-Type', 'application/json');
+    body = JSON.stringify(data);
+  }
+  const response = await fetch(endpoint, { method, headers, body, signal });
 
   if (response.status === 401) {
     window.location.replace('/login');
@@ -38,27 +41,39 @@ export function trashItem(kind: 'folder' | 'page', path: string[]) {
   return request<void>('DELETE', endpoint + path.map(encodeURIComponent).join('/'));
 }
 
-type SaveResult = {
+export type Conflict = { key: string; canReplace: boolean; name: string; message: string };
+
+export type SaveResult = {
   saved: boolean;
-  pages: { path: string[] }[];
+  pages: { key: string; title: string; path: string[] }[];
   errors: { file: string; message: string }[];
-  conflicts: { name: string; message: string }[];
+  conflicts: Conflict[];
 };
 
 type PageDraft = {
   directory: string[];
   title: string;
   markdown: string;
-  keepBoth: boolean;
+  decision?: Decision;
   previous?: string[];
 };
 
-export function savePage({ directory, title, markdown, keepBoth, previous }: PageDraft) {
-  const decision = keepBoth ? 'keep' : undefined;
+export function savePage({ directory, title, markdown, decision, previous }: PageDraft) {
   const page = { key: 'editor', title, markdown, decision };
   if (previous) {
     const path = previous.map(encodeURIComponent).join('/');
     return request<SaveResult>('PUT', '/api/pages/' + path, { pages: [page] });
   }
   return request<SaveResult>('POST', '/api/pages', { directory, pages: [page] });
+}
+
+export type Decision = 'keep' | 'replace';
+export type UploadFile = { file: File; title?: string; decision?: Decision };
+
+export function uploadPages(directory: string[], files: UploadFile[], checkOnly: boolean) {
+  const pages = files.map(({ file, title, decision }) => ({ key: file.name, title, decision }));
+  const data = new FormData();
+  data.append('submission', JSON.stringify({ directory, pages, checkOnly }));
+  for (const { file } of files) data.append('file', file);
+  return request<SaveResult>('POST', '/api/pages', data);
 }

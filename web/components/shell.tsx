@@ -94,6 +94,7 @@ function NewMenu() {
       <summary className="button primary"><Plus size={17} aria-hidden />New</summary>
       <div className="new-menu-panel" onClick={close}>
         <Link href="/new">New page</Link>
+        <Link href="/new?mode=upload">Upload Markdown</Link>
         <Link href="/new?mode=folder">New section</Link>
       </div>
     </details>

@@ -1,0 +1,105 @@
+import type { FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { RequestError } from './errors.js';
+import { readMarkdown } from './markdown/front-matter.js';
+import { firstHeading } from './markdown/renderer.js';
+import { isFolderPath, maxMarkdown } from './storage/index.js';
+import { slugTitle } from './storage/names.js';
+
+const submission = z.object({
+  directory: z.array(z.string()).min(1).refine(isFolderPath),
+  checkOnly: z.boolean().default(false),
+  pages: z.array(z.object({
+    key: z.string().min(1).max(240),
+    title: z.string().trim().min(1).max(200).optional(),
+    decision: z.enum(['keep', 'replace']).optional(),
+    markdown: z.string().optional(),
+  })).min(1).max(20),
+});
+
+function uploadedPage(key: string, source: string, title?: string) {
+  const parsed = readMarkdown(source);
+  let body = parsed.body;
+  const heading = parsed.title ? undefined : firstHeading(body);
+  if (heading) {
+    const lines = body.split('\n');
+    lines.splice(heading.start, heading.end - heading.start);
+    body = lines.join('\n');
+  }
+
+  const name = title ?? parsed.title ?? heading?.text ?? slugTitle(key.slice(0, -3));
+  return { title: name, markdown: body };
+}
+
+async function readFiles(request: FastifyRequest) {
+  let body = request.body;
+  const files = new Map<string, Buffer>();
+  if (!request.isMultipart()) return { body, files };
+
+  for await (const part of request.parts()) {
+    if (part.type === 'file') {
+      const name = part.filename;
+      if (part.fieldname !== 'file' || !name || name.length > 240 || files.has(name) || /[/\\:\x00-\x1f\x7f]/.test(name)) {
+        throw new RequestError(400, 'Invalid or duplicate filename.');
+      }
+      files.set(name, await part.toBuffer());
+      continue;
+    }
+
+    if (part.fieldname !== 'submission' || body !== undefined || part.valueTruncated) {
+      throw new RequestError(400, 'Invalid upload metadata.');
+    }
+    try {
+      body = JSON.parse(String(part.value));
+    } catch {
+      throw new RequestError(400, 'Invalid upload metadata.');
+    }
+  }
+  return { body, files };
+}
+
+export async function readSubmission(request: FastifyRequest) {
+  const { body, files } = await readFiles(request);
+  const input = submission.safeParse(body);
+  if (!input.success) throw new RequestError(400, 'Choose a folder and submit 1 to 20 pages with valid titles.');
+
+  const { directory, checkOnly, pages } = input.data;
+  const keys = new Set(pages.map(page => page.key));
+  if (keys.size !== pages.length) throw new RequestError(400, 'Each page needs a unique filename.');
+
+  const errors = [];
+  const drafts = [];
+  for (const file of files.keys()) {
+    if (!keys.has(file)) errors.push({ file, message: 'Select a Markdown (.md) file.' });
+  }
+
+  for (const page of pages) {
+    const { key, title, markdown } = page;
+    if (markdown !== undefined) {
+      if (!title || files.has(key)) throw new RequestError(400, 'Provide a title and one source per page.');
+      drafts.push({ ...page, markdown, title });
+      continue;
+    }
+
+    const bytes = files.get(key);
+    if (!bytes || !key.toLowerCase().endsWith('.md')) {
+      errors.push({ file: key, message: 'Select a Markdown (.md) file.' });
+      continue;
+    }
+    if (bytes.length > maxMarkdown) {
+      errors.push({ file: key, message: 'Markdown files are limited to 2 MB.' });
+      continue;
+    }
+
+    let source;
+    try {
+      source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch {
+      errors.push({ file: key, message: 'Markdown files must be UTF-8 text.' });
+      continue;
+    }
+    drafts.push({ ...page, ...uploadedPage(key, source, title) });
+  }
+
+  return { directory, checkOnly, drafts, errors };
+}

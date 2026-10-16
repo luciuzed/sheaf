@@ -1,4 +1,4 @@
-import { FileText, FolderPlus, Plus } from 'lucide-react';
+import { FileText, FolderPlus, Plus, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { PageDate } from '../components/page-date';
 import { docUrl, recentPages } from '../lib/content';
@@ -16,6 +16,10 @@ export default async function Home() {
           <Link className="button primary" href="/new">
             <Plus size={17} aria-hidden />
             New page
+          </Link>
+          <Link className="button" href="/new?mode=upload">
+            <Upload size={16} aria-hidden />
+            Upload Markdown
           </Link>
           <Link className="button" href="/new?mode=folder">
             <FolderPlus size={16} aria-hidden />

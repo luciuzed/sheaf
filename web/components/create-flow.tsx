@@ -3,23 +3,27 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { createFolder } from '../lib/client-api';
+import { createFolder, type UploadFile } from '../lib/client-api';
 import { docUrl, type FolderOption } from '../lib/content';
 import { Editor } from './editor';
+import { UploadFlow } from './upload';
 
 type CreateProps = {
   folderMode: boolean;
+  uploadMode: boolean;
   parents: FolderOption[];
   initial: string[];
 };
 
-export function CreateFlow({ folderMode, parents, initial }: CreateProps) {
+export function CreateFlow({ folderMode, uploadMode, parents, initial }: CreateProps) {
   const router = useRouter();
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState(initial.join('/'));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const [writing, setWriting] = useState(false);
+  const [upload, setUpload] = useState(uploadMode);
+  const [files, setFiles] = useState<UploadFile[]>([]);
+  const [ready, setReady] = useState(false);
   const [newFolder, setNewFolder] = useState<string>();
   const [created, setCreated] = useState<FolderOption[]>([]);
 
@@ -61,8 +65,8 @@ export function CreateFlow({ folderMode, parents, initial }: CreateProps) {
     if (pending) return;
     if (folderMode) {
       void makeFolder(title);
-    } else if (location && title.trim()) {
-      setWriting(true);
+    } else if (location && (upload || title.trim())) {
+      setReady(true);
     }
   }
 
@@ -78,22 +82,30 @@ export function CreateFlow({ folderMode, parents, initial }: CreateProps) {
     if (newFolder) void makeFolder(newFolder);
   }
 
-  if (writing) {
-    return <Editor directory={parent} initialTitle={title.trim()} onBack={() => setWriting(false)} />;
+  if (ready && upload) {
+    return <UploadFlow directory={parent} title={title.trim()} files={files} setFiles={setFiles}
+      onBack={() => setReady(false)} />;
+  }
+  if (ready) {
+    return <Editor directory={parent} initialTitle={title.trim()} onBack={() => setReady(false)} />;
   }
 
   let submitLabel = folderMode ? 'Create ' + kind : 'Continue';
   if (pending) submitLabel = 'Creating';
-  const canContinue = title.trim() && (folderMode || location) && newFolder === undefined;
+  const canContinue = (upload || title.trim()) && (folderMode || location) && newFolder === undefined;
+  let heading = folderMode ? 'New ' + kind : 'New page';
+  if (uploadMode) heading = 'Upload Markdown';
 
   return (
     <section>
-      <h1>{folderMode ? 'New ' + kind : 'New page'}</h1>
+      <h1>{heading}</h1>
       <form className="form-stack" onSubmit={submit}>
-        <label className="field">
-          Title
-          <input autoFocus required maxLength={200} value={title} onChange={event => setTitle(event.target.value)} />
-        </label>
+        {!uploadMode && (
+          <label className="field">
+            Title
+            <input autoFocus required={!upload} maxLength={200} value={title} onChange={event => setTitle(event.target.value)} />
+          </label>
+        )}
         <label className="field">
           {folderMode ? 'Parent folder' : 'Location'}
           <select value={location} disabled={pending} onChange={event => changeLocation(event.target.value)}>
@@ -126,6 +138,13 @@ export function CreateFlow({ folderMode, parents, initial }: CreateProps) {
             <button type="button" className="button" disabled={pending}
               onClick={() => setNewFolder(undefined)}>Cancel</button>
           </div>
+        )}
+        {!folderMode && !uploadMode && (
+          <fieldset className="method-options">
+            <legend>Method</legend>
+            <label><input type="radio" name="method" checked={!upload} onChange={() => setUpload(false)} />Write</label>
+            <label><input type="radio" name="method" checked={upload} onChange={() => setUpload(true)} />Upload</label>
+          </fieldset>
         )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">

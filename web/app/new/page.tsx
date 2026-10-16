@@ -18,6 +18,6 @@ export default async function NewPage({ searchParams }: Route) {
   const initial = parents.find(option => option.path.join('/') === folder);
   const path = initial?.path ?? [];
 
-  const key = (folderMode ? 'folder:' : 'page:') + path.join('/');
-  return <CreateFlow key={key} folderMode={folderMode} parents={parents} initial={path} />;
+  const key = mode + ':' + path.join('/');
+  return <CreateFlow key={key} folderMode={folderMode} uploadMode={mode === 'upload'} parents={parents} initial={path} />;
 }

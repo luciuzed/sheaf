@@ -2,8 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { savePage } from '../lib/client-api';
+import { savePage, type Decision, type Conflict } from '../lib/client-api';
 import { docUrl } from '../lib/content';
+import { ConflictChoice } from './submission-feedback';
 import { EditorPreview } from './editor-preview';
 import { EditorSource } from './editor-source';
 
@@ -25,8 +26,8 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [conflict, setConflict] = useState('');
-  const [keepBoth, setKeepBoth] = useState(false);
+  const [conflict, setConflict] = useState<Conflict>();
+  const [decision, setDecision] = useState<Decision>();
   const dirty = title !== initialTitle || markdown !== initialBody;
 
   useEffect(() => {
@@ -84,8 +85,8 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
   function changeTitle(value: string) {
     setTitle(value);
     setError('');
-    setConflict('');
-    setKeepBoth(false);
+    setConflict(undefined);
+    setDecision(undefined);
   }
 
   function back() {
@@ -108,7 +109,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
     setSaving(true);
     setError('');
     try {
-      const result = await savePage({ directory, title: title.trim(), markdown, keepBoth, previous });
+      const result = await savePage({ directory, title: title.trim(), markdown, decision, previous });
       if (result.saved) {
         router.push(docUrl(result.pages[0].path));
         router.refresh();
@@ -118,7 +119,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
       if (result.errors.length) {
         setError(result.errors[0].message);
       } else {
-        setConflict(result.conflicts[0].message);
+        setConflict(result.conflicts[0]);
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save the page.');
@@ -146,14 +147,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
         </label>
         {error && <p className="error" role="alert">{error}</p>}
         {conflict && (
-          <label className="field" aria-live="polite">
-            {conflict} Change the title or keep both.
-            <select disabled={saving} value={keepBoth ? 'keep' : ''}
-              onChange={event => setKeepBoth(event.target.value === 'keep')}>
-              <option value="">Choose an action</option>
-              <option value="keep">Keep both</option>
-            </select>
-          </label>
+          <ConflictChoice conflict={conflict} decision={decision} disabled={saving} onChange={setDecision} />
         )}
       </form>
       <div className="editor-tabs" role="group" aria-label="Editor view">
