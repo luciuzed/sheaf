@@ -1,6 +1,6 @@
-async function post<T>(endpoint: string, data: unknown, signal?: AbortSignal): Promise<T> {
+async function request<T>(method: 'POST' | 'PUT', endpoint: string, data: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(endpoint, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json', 'X-Sheaf': '1' },
     body: JSON.stringify(data),
     signal,
@@ -16,22 +16,35 @@ async function post<T>(endpoint: string, data: unknown, signal?: AbortSignal): P
 }
 
 export function previewPage(directory: string[], markdown: string, signal: AbortSignal) {
-  return post<{ html: string }>('/api/preview', { directory, markdown }, signal);
+  return request<{ html: string }>('POST', '/api/preview', { directory, markdown }, signal);
 }
 
 export async function createFolder(title: string, parent: string[]) {
-  const result = await post<{ path: string[] }>('/api/folders', { title, parent });
+  const result = await request<{ path: string[] }>('POST', '/api/folders', { title, parent });
   return result.path;
 }
 
 type SaveResult = {
   saved: boolean;
   pages: { path: string[] }[];
+  errors: { file: string; message: string }[];
   conflicts: { name: string; message: string }[];
 };
 
-export function savePage(directory: string[], title: string, markdown: string, keepBoth: boolean) {
+type PageDraft = {
+  directory: string[];
+  title: string;
+  markdown: string;
+  keepBoth: boolean;
+  previous?: string[];
+};
+
+export function savePage({ directory, title, markdown, keepBoth, previous }: PageDraft) {
   const decision = keepBoth ? 'keep' : undefined;
   const page = { key: 'editor', title, markdown, decision };
-  return post<SaveResult>('/api/pages', { directory, pages: [page] });
+  if (previous) {
+    const path = previous.map(encodeURIComponent).join('/');
+    return request<SaveResult>('PUT', '/api/pages/' + path, { pages: [page] });
+  }
+  return request<SaveResult>('POST', '/api/pages', { directory, pages: [page] });
 }

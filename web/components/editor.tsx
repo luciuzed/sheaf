@@ -10,22 +10,24 @@ import { EditorSource } from './editor-source';
 type EditorProps = {
   directory: string[];
   initialTitle: string;
-  onBack: () => void;
+  initialBody?: string;
+  previous?: string[];
+  onBack?: () => void;
 };
 
 const discardMessage = 'Discard unsaved changes to this page?';
 
-export function Editor({ directory, initialTitle, onBack }: EditorProps) {
+export function Editor({ directory, initialTitle, initialBody = '', previous, onBack }: EditorProps) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
   const [title, setTitle] = useState(initialTitle);
-  const [markdown, setMarkdown] = useState('');
+  const [markdown, setMarkdown] = useState(initialBody);
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState('');
   const [keepBoth, setKeepBoth] = useState(false);
-  const dirty = title !== initialTitle || markdown !== '';
+  const dirty = title !== initialTitle || markdown !== initialBody;
 
   useEffect(() => {
     function saveShortcut(event: KeyboardEvent) {
@@ -81,12 +83,18 @@ export function Editor({ directory, initialTitle, onBack }: EditorProps) {
 
   function changeTitle(value: string) {
     setTitle(value);
+    setError('');
     setConflict('');
     setKeepBoth(false);
   }
 
   function back() {
-    if (!dirty || window.confirm(discardMessage)) onBack();
+    if (dirty && !window.confirm(discardMessage)) return;
+    if (previous) {
+      router.push(docUrl(previous));
+    } else {
+      onBack?.();
+    }
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -100,14 +108,18 @@ export function Editor({ directory, initialTitle, onBack }: EditorProps) {
     setSaving(true);
     setError('');
     try {
-      const result = await savePage(directory, title.trim(), markdown, keepBoth);
+      const result = await savePage({ directory, title: title.trim(), markdown, keepBoth, previous });
       if (result.saved) {
         router.push(docUrl(result.pages[0].path));
         router.refresh();
         return;
       }
 
-      setConflict(result.conflicts[0].message);
+      if (result.errors.length) {
+        setError(result.errors[0].message);
+      } else {
+        setConflict(result.conflicts[0].message);
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save the page.');
     }
@@ -118,9 +130,11 @@ export function Editor({ directory, initialTitle, onBack }: EditorProps) {
     <section className="editor-container">
       <form ref={form} onSubmit={save} className="form-stack">
         <div className="content-heading">
-          <h1>New page</h1>
+          <h1>{previous ? 'Edit page' : 'New page'}</h1>
           <div className="form-actions">
-            <button type="button" className="button" disabled={saving} onClick={back}>Back</button>
+            <button type="button" className="button" disabled={saving} onClick={back}>
+              {previous ? 'Cancel' : 'Back'}
+            </button>
             <button className="button primary" disabled={saving}>
               {saving ? 'Saving' : 'Save page'}
             </button>

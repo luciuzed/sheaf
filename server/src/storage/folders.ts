@@ -21,11 +21,15 @@ export async function saveMetadata(folder: string, title: string | undefined, or
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 
-  // Readers should only ever see a complete metadata file.
+  await replaceFile(folder, '_meta.json', contents);
+}
+
+// Keep the previous file in place until the new contents are ready.
+export async function replaceFile(folder: string, name: string, contents: string) {
   const temporary = join(folder, '.write-' + randomUUID());
   try {
     await writeFile(temporary, contents, { flag: 'wx', flush: true });
-    await rename(temporary, target);
+    await rename(temporary, join(folder, name));
   } finally {
     await rm(temporary, { force: true });
   }

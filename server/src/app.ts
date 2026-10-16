@@ -8,7 +8,7 @@ import { renderMarkdown } from './markdown/renderer.js';
 import { imageNames, isFolderPath, isPagePath, isReadOnly, maxMarkdown, readImage, readPage, readTree } from './storage/index.js';
 import { isImageName } from './storage/names.js';
 import { createFolder } from './storage/folders.js';
-import { createPage } from './storage/pages.js';
+import { createPage, editPage } from './storage/pages.js';
 
 type PathRoute = { Params: { '*': string } };
 
@@ -33,6 +33,8 @@ const pageInput = z.object({
     decision: z.literal('keep').optional(),
   })).length(1),
 });
+
+const editInput = pageInput.omit({ directory: true });
 
 function pageImages(folder: string[], names: string[]) {
   const urls = new Map<string, string>();
@@ -137,6 +139,19 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
     const { directory: folder, pages, checkOnly } = input.data;
     return write(() => createPage(directory, folder, pages[0], checkOnly));
+  });
+
+  app.put<PathRoute>('/api/pages/*', async request => {
+    const path = request.params['*'].split('/');
+    if (!isPagePath(path)) throw new RequestError(400, 'Invalid page path.');
+
+    const input = editInput.safeParse(request.body);
+    if (!input.success) {
+      throw new RequestError(400, 'Edit one page with a title of up to 200 characters.');
+    }
+
+    const { pages, checkOnly } = input.data;
+    return write(() => editPage(directory, path, pages[0], checkOnly));
   });
 
   app.get<PathRoute>('/api/pages/*', async (request, reply) => {

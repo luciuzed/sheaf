@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '../../../components/breadcrumbs';
@@ -53,13 +53,22 @@ export default async function DocsPage(route: Route) {
   }
 
   const page = await getPage(item.path);
+  const editUrl = '/edit/' + item.path.map(encodeURIComponent).join('/');
   return (
     <div className="reading-layout">
       <article className="reading-article">
         <Breadcrumbs trail={trail} />
         <header className="page-heading">
           <h1>{page.title}</h1>
-          <div className="page-meta">Updated <PageDate value={page.updatedAt} time /></div>
+          <div className="page-meta">
+            <span>Updated <PageDate value={page.updatedAt} time /></span>
+            {!readOnly && (
+              <Link className="button small" href={editUrl}>
+                <Pencil size={14} aria-hidden />
+                Edit
+              </Link>
+            )}
+          </div>
         </header>
         <MarkdownView html={page.html} />
       </article>

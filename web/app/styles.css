@@ -409,6 +409,15 @@ main > section > h1, .page-heading h1, .content-heading h1 {
 .breadcrumbs a:hover { text-decoration: underline; }
 .breadcrumbs [aria-current] { color: var(--strong); }
 .breadcrumbs, .page-meta { color: var(--muted); font-size: .87rem; }
+.page-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.button.small { min-height: 1.95rem; padding: .22rem .54rem; font-size: .85rem; }
 .page-heading h1 { margin-bottom: .75rem; }
 
 .empty-state {
