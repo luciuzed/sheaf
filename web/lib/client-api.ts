@@ -1,7 +1,9 @@
-async function request<T>(method: 'POST' | 'PUT', endpoint: string, data: unknown, signal?: AbortSignal): Promise<T> {
+type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+async function request<T>(method: Method, endpoint: string, data?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(endpoint, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-Sheaf': '1' },
+    headers: data ? { 'Content-Type': 'application/json', 'X-Sheaf': '1' } : { 'X-Sheaf': '1' },
     body: JSON.stringify(data),
     signal,
   });
@@ -10,6 +12,7 @@ async function request<T>(method: 'POST' | 'PUT', endpoint: string, data: unknow
     window.location.replace('/login');
     throw new Error('Your session expired. Sign in again.');
   }
+  if (response.status === 204) return undefined as T;
   const result = await response.json();
   if (!response.ok) throw new Error(result.message ?? 'Could not complete the request.');
   return result;
@@ -22,6 +25,17 @@ export function previewPage(directory: string[], markdown: string, signal: Abort
 export async function createFolder(title: string, parent: string[]) {
   const result = await request<{ path: string[] }>('POST', '/api/folders', { title, parent });
   return result.path;
+}
+
+export async function renameFolder(path: string[], title: string) {
+  const endpoint = '/api/folders/' + path.map(encodeURIComponent).join('/');
+  const result = await request<{ path: string[] }>('PATCH', endpoint, { title });
+  return result.path;
+}
+
+export function trashItem(kind: 'folder' | 'page', path: string[]) {
+  const endpoint = kind === 'folder' ? '/api/folders/' : '/api/pages/';
+  return request<void>('DELETE', endpoint + path.map(encodeURIComponent).join('/'));
 }
 
 type SaveResult = {

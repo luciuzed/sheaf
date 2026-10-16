@@ -7,7 +7,8 @@ import { imageType } from './markdown/images.js';
 import { renderMarkdown } from './markdown/renderer.js';
 import { imageNames, isFolderPath, isPagePath, isReadOnly, maxMarkdown, readImage, readPage, readTree } from './storage/index.js';
 import { isImageName } from './storage/names.js';
-import { createFolder } from './storage/folders.js';
+import { createFolder, renameFolder } from './storage/folders.js';
+import { moveToTrash } from './storage/trash.js';
 import { createPage, editPage } from './storage/pages.js';
 
 type PathRoute = { Params: { '*': string } };
@@ -114,6 +115,27 @@ export async function createApp(directory: string, options: FastifyServerOptions
     const { title, parent } = input.data;
     const path = await write(() => createFolder(directory, parent, title));
     return reply.code(201).send({ path });
+  });
+
+  app.patch<PathRoute>('/api/folders/*', async request => {
+    const path = request.params['*'].split('/');
+    const input = folderInput.pick({ title: true }).safeParse(request.body);
+    if (!input.success) throw new RequestError(400, 'Enter a title of up to 200 characters.');
+
+    const renamed = await write(() => renameFolder(directory, path, input.data.title));
+    return { path: renamed };
+  });
+
+  app.delete<PathRoute>('/api/folders/*', async (request, reply) => {
+    const path = request.params['*'].split('/');
+    await write(() => moveToTrash(directory, path, 'folder'));
+    return reply.code(204).send();
+  });
+
+  app.delete<PathRoute>('/api/pages/*', async (request, reply) => {
+    const path = request.params['*'].split('/');
+    await write(() => moveToTrash(directory, path, 'page'));
+    return reply.code(204).send();
   });
 
   app.post('/api/preview', async request => {

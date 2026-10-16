@@ -35,6 +35,57 @@ export async function replaceFile(folder: string, name: string, contents: string
   }
 }
 
+async function checkName(folder: string, slug: string, previous?: string) {
+  const names = await readdir(folder);
+  for (const name of names) {
+    if (name === previous) continue;
+    const lower = name.toLowerCase();
+    if (lower === slug || lower === slug + '.md') {
+      throw new RequestError(409, 'That name is already in use.');
+    }
+  }
+}
+
+export async function renameFolder(root: string, path: string[], title: string) {
+  const oldSlug = path[path.length - 1];
+  if (!oldSlug || !isFolderPath(path)) throw new RequestError(400, 'Invalid folder path.');
+  if (await isReadOnly(root)) throw new RequestError(403, 'This library is read-only.');
+
+  const parent = path.slice(0, -1);
+  const folder = await libraryFolder(root, parent);
+  if (!folder) throw new RequestError(404, 'Parent folder not found.');
+  const section = await readSection(root, parent);
+  const item = section.items.find(entry => entry.slug === oldSlug);
+  if (item?.kind !== 'folder') throw new RequestError(404, 'Folder not found.');
+  if (item.title === title) return path;
+
+  const slug = slugFor(title);
+  const children = item.children.map(child => child.slug);
+  const destination = join(folder, slug);
+  if (slug === oldSlug) {
+    await saveMetadata(destination, title, children);
+    return path;
+  }
+
+  await checkName(folder, slug, oldSlug);
+  const source = join(folder, oldSlug);
+  const order = section.items.map(entry => entry === item ? slug : entry.slug);
+  await rename(source, destination);
+  try {
+    await saveMetadata(folder, section.title, order);
+    try {
+      await saveMetadata(destination, title, children);
+    } catch (error) {
+      await saveMetadata(folder, section.title, section.items.map(entry => entry.slug));
+      throw error;
+    }
+  } catch (error) {
+    await rename(destination, source);
+    throw error;
+  }
+  return [...parent, slug];
+}
+
 export async function createFolder(root: string, parent: string[], title: string) {
   const slug = slugFor(title);
   const path = [...parent, slug];
@@ -43,14 +94,7 @@ export async function createFolder(root: string, parent: string[], title: string
 
   const folder = await libraryFolder(root, parent);
   if (!folder) throw new RequestError(404, 'Parent folder not found.');
-
-  const names = await readdir(folder);
-  for (const name of names) {
-    const lower = name.toLowerCase();
-    if (lower === slug || lower === slug + '.md') {
-      throw new RequestError(409, 'That name is already in use.');
-    }
-  }
+  await checkName(folder, slug);
 
   const section = await readSection(root, parent);
   const order = section.items.map(item => item.slug);

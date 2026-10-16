@@ -1,8 +1,9 @@
-import { Pencil, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Breadcrumbs } from '../../../components/breadcrumbs';
 import { ContentList } from '../../../components/content-list';
+import { ItemActions } from '../../../components/item-actions';
 import { MarkdownView } from '../../../components/markdown-view';
 import { PageDate } from '../../../components/page-date';
 import { TableOfContents } from '../../../components/table-of-contents';
@@ -32,7 +33,10 @@ export default async function DocsPage(route: Route) {
     return (
       <section>
         <Breadcrumbs trail={trail} />
-        <h1>{item.title}</h1>
+        <div className="content-heading">
+          <h1>{item.title}</h1>
+          {!readOnly && <ItemActions item={item} />}
+        </div>
         {!readOnly && (
           <div className="action-row">
             <Link className="button primary" href={`/new?folder=${parent}`}>
@@ -53,7 +57,6 @@ export default async function DocsPage(route: Route) {
   }
 
   const page = await getPage(item.path);
-  const editUrl = '/edit/' + item.path.map(encodeURIComponent).join('/');
   return (
     <div className="reading-layout">
       <article className="reading-article">
@@ -62,12 +65,7 @@ export default async function DocsPage(route: Route) {
           <h1>{page.title}</h1>
           <div className="page-meta">
             <span>Updated <PageDate value={page.updatedAt} time /></span>
-            {!readOnly && (
-              <Link className="button small" href={editUrl}>
-                <Pencil size={14} aria-hidden />
-                Edit
-              </Link>
-            )}
+            {!readOnly && <ItemActions item={item} />}
           </div>
         </header>
         <MarkdownView html={page.html} />

@@ -121,6 +121,23 @@ function renderCode(tokens: Token[], index: number) {
 markdown.renderer.rules.fence = renderCode;
 markdown.renderer.rules.code_block = renderCode;
 
+export function referencedImages(body: string) {
+  const names = new Set<string>();
+  function collect(tokens: Token[]) {
+    for (const token of tokens) {
+      if (token.type === 'image') {
+        const name = imageReference(String(token.attrGet('src') ?? ''));
+        if (name) names.add(name.toLowerCase());
+      } else if (token.children) {
+        collect(token.children);
+      }
+    }
+  }
+
+  collect(markdown.parse(body, {}));
+  return names;
+}
+
 export async function renderMarkdown(body: string, imageUrl?: ImageUrl) {
   const tokens = markdown.parse(body, {});
   const headings: Heading[] = [];

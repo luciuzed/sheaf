@@ -17,7 +17,7 @@ const host = process.env.SHEAF_HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 8080);
 
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
-const frontend = next({ dev: !production, dir: resolve('web'), port, hostname: 'localhost' });
+const frontend = next({ dev: !production, dir: resolve('web'), port, hostname: host });
 await frontend.prepare();
 const servePage = frontend.getRequestHandler();
 

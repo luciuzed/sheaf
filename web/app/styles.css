@@ -27,7 +27,8 @@
 }
 
 .library-status { color: var(--muted); font-size: .84rem; white-space: nowrap; }
-.action-row, .form-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.action-row, .form-actions, .page-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.content-heading + .action-row { margin-top: 1rem; }
 .action-row { margin-bottom: 1.25rem; }
 .form-actions { justify-content: flex-end; }
 
