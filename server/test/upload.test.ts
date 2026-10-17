@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { openLibrary } from './library.js';
 
-type Page = {
+type Upload = {
   key: string;
   body: string | Uint8Array;
   decision?: 'keep' | 'replace';
@@ -14,9 +14,10 @@ async function setup() {
   const folder = join(directory, 'guides');
   await mkdir(folder);
 
-  async function upload(files: Page[], checkOnly = false) {
+  async function upload(files: Upload[], checkOnly = false) {
     const form = new FormData();
-    const pages = files.map(({ key, decision }) => ({ key, decision }));
+    const markdown = files.filter(file => file.key.endsWith('.md'));
+    const pages = markdown.map(({ key, decision }) => ({ key, decision }));
     form.append('submission', JSON.stringify({ directory: ['guides'], pages, checkOnly }));
     for (const file of files) form.append('file', new Blob([file.body]), file.key);
 
@@ -101,4 +102,60 @@ test('a failed folder update restores replaced pages', async () => {
   expect(response.statusCode).toBe(409);
   expect(await readFile(original, 'utf8')).toBe('Original');
   expect(await readdir(folder)).not.toContain('new.md');
+});
+
+const logo = { key: 'logo.svg', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
+
+test('image errors use the original lines before title removal', async () => {
+  const { folder, upload } = await setup();
+  const body = '# Setup\n\nText\n![Missing](map.png)\n![](https://example.org/icon.png)';
+  const response = await upload([{ key: 'setup.md', body }]);
+
+  expect(response.json().errors[0].line).toBe(4);
+  expect(response.json().errors[1].line).toBe(5);
+  expect(await readdir(folder)).toEqual([]);
+});
+
+test('a reference in a callout points to the usage after front matter', async () => {
+  const { upload } = await setup();
+  const body = '---\ntitle: Setup\n---\n\n> [!NOTE]\n> ![Map][map]\n\n[map]: map.png';
+  const response = await upload([{ key: 'setup.md', body }], true);
+
+  expect(response.json().errors[0].line).toBe(6);
+});
+
+test('checking a valid attachment writes nothing', async () => {
+  const { folder, upload } = await setup();
+  const page = { key: 'intro.md', body: '![](./LOGO.svg)' };
+  const response = await upload([page, logo], true);
+
+  expect(response.json().errors).toEqual([]);
+  expect(response.json().warnings).toEqual([]);
+  expect(await readdir(folder)).toEqual([]);
+});
+
+test('code examples do not count as image references', async () => {
+  const { upload } = await setup();
+  const page = { key: 'intro.md', body: '    ![](logo.svg)' };
+  const response = await upload([page, logo], true);
+
+  expect(response.json().errors).toEqual([]);
+  expect(response.json().warnings[0].file).toBe('logo.svg');
+});
+
+test('a renamed text file cannot pass as a PNG', async () => {
+  const { upload } = await setup();
+  const page = { key: 'intro.md', body: 'Intro' };
+  const response = await upload([page, { key: 'photo.png', body: 'Text' }]);
+
+  expect(response.json().saved).toBe(false);
+  expect(response.json().errors[0].file).toBe('photo.png');
+});
+
+test('an image already in the folder can be reused', async () => {
+  const { folder, upload } = await setup();
+  await writeFile(join(folder, logo.key), logo.body);
+  const response = await upload([{ key: 'intro.md', body: '![](logo.svg)' }]);
+
+  expect(response.json().saved).toBe(true);
 });

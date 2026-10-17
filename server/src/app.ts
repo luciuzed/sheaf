@@ -6,7 +6,7 @@ import { RequestError } from './errors.js';
 import { readMarkdown } from './markdown/front-matter.js';
 import { imageType } from './markdown/images.js';
 import { renderMarkdown } from './markdown/renderer.js';
-import { imageNames, isFolderPath, isPagePath, isReadOnly, maxMarkdown, readImage, readPage, readTree } from './storage/index.js';
+import { imageNames, isFolderPath, isPagePath, isReadOnly, maxImage, maxMarkdown, readImage, readPage, readTree } from './storage/index.js';
 import { isImageName } from './storage/names.js';
 import { createFolder, renameFolder } from './storage/folders.js';
 import { moveToTrash } from './storage/trash.js';
@@ -50,7 +50,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
   const app = Fastify({ bodyLimit: 5 * 1024 * 1024, ...options });
 
   await app.register(multipart, {
-    limits: { files: 20, fields: 1, fileSize: maxMarkdown + 1 },
+    limits: { files: 60, fields: 1, fileSize: maxImage, fieldSize: 5 * maxMarkdown, parts: 62 },
   });
 
   app.addHook('onRequest', async (request, reply) => {

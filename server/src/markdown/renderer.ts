@@ -3,6 +3,7 @@ import taskLists from 'markdown-it-task-lists';
 import { bundledLanguages, codeToHtml, type BundledLanguage } from 'shiki';
 import { addFormatting } from './formatting.js';
 import { imageReference } from '../storage/names.js';
+import { imageLocations } from './image-source.js';
 
 export type Heading = {
   id: string;
@@ -131,20 +132,17 @@ export function firstHeading(body: string) {
   }
 }
 
+export function pageImages(body: string) {
+  if (!body.includes('![')) return [];
+  return imageLocations(body, markdown.parse(body, {}), markdown.normalizeLink);
+}
+
 export function referencedImages(body: string) {
   const names = new Set<string>();
-  function collect(tokens: Token[]) {
-    for (const token of tokens) {
-      if (token.type === 'image') {
-        const name = imageReference(String(token.attrGet('src') ?? ''));
-        if (name) names.add(name.toLowerCase());
-      } else if (token.children) {
-        collect(token.children);
-      }
-    }
+  for (const image of pageImages(body)) {
+    const name = imageReference(image.url);
+    if (name) names.add(name.toLowerCase());
   }
-
-  collect(markdown.parse(body, {}));
   return names;
 }
 

@@ -5,7 +5,7 @@ import { readMarkdown } from '../markdown/front-matter.js';
 import { isImageName, isSlug, slugTitle } from './names.js';
 
 export const maxMarkdown = 2 * 1024 * 1024;
-const maxImage = 10 * 1024 * 1024;
+export const maxImage = 10 * 1024 * 1024;
 const maxDepth = 3;
 
 type LibraryItem = {

@@ -1,6 +1,7 @@
 import { open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from '../errors.js';
+import { checkImages } from '../attachments.js';
 import { updateMarkdown, writeMarkdown } from '../markdown/front-matter.js';
 import { replaceFile, saveMetadata } from './folders.js';
 import { isReadOnly, libraryFolder, maxMarkdown, readPage, readSection } from './index.js';
@@ -123,9 +124,12 @@ export async function createPages(root: string, submission: Submission) {
     writes.push({ slug, contents, original });
   }
 
-  const saved = !checkOnly && !errors.length && !conflicts.length;
+  const images = await checkImages(root, directory, drafts, submission.attachments);
+  const { warnings, pendingImages } = images;
+  errors.push(...images.errors);
+  const saved = !checkOnly && !errors.length && !conflicts.length && !pendingImages.length;
   if (saved) await saveBatch(root, directory, folder, writes);
-  return { saved, pages, errors, warnings: [], conflicts };
+  return { saved, pages, errors, warnings, conflicts, pendingImages };
 }
 
 async function renamePage(root: string, path: string[], folder: string, slug: string, contents: string) {
@@ -160,7 +164,7 @@ export async function editPage(root: string, path: string[], page: PageInput, ch
   const contents = updateMarkdown(previous.markdown, title, page.markdown);
   checkSize(contents);
 
-  const errors = [];
+  const { errors } = await checkImages(root, directory, [page]);
   if (slug !== oldSlug) {
     const names = await readdir(folder);
     for (const name of names) {

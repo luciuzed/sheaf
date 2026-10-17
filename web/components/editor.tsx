@@ -2,9 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { savePage, type Decision, type Conflict } from '../lib/client-api';
+import { savePage, type Decision, type Conflict, type Problem } from '../lib/client-api';
 import { docUrl } from '../lib/content';
-import { ConflictChoice } from './submission-feedback';
+import { ConflictChoice, Problems } from './submission-feedback';
 import { EditorPreview } from './editor-preview';
 import { EditorSource } from './editor-source';
 
@@ -26,6 +26,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [problems, setProblems] = useState<Problem[]>([]);
   const [conflict, setConflict] = useState<Conflict>();
   const [decision, setDecision] = useState<Decision>();
   const dirty = title !== initialTitle || markdown !== initialBody;
@@ -107,6 +108,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
     }
 
     setSaving(true);
+    setProblems([]);
     setError('');
     try {
       const result = await savePage({ directory, title: title.trim(), markdown, decision, previous });
@@ -117,7 +119,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
       }
 
       if (result.errors.length) {
-        setError(result.errors[0].message);
+        setProblems(result.errors);
       } else {
         setConflict(result.conflicts[0]);
       }
@@ -146,6 +148,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
           <input maxLength={200} value={title} disabled={saving} onChange={event => changeTitle(event.target.value)} />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
+        <Problems items={problems} />
         {conflict && (
           <ConflictChoice conflict={conflict} decision={decision} disabled={saving} onChange={setDecision} />
         )}

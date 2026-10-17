@@ -4,8 +4,8 @@ import { Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { uploadPages, type SaveResult, type UploadFile } from '../lib/client-api';
-import { ConflictChoice } from './submission-feedback';
+import { isMarkdown, uploadPages, type SaveResult, type UploadFile } from '../lib/client-api';
+import { ConflictChoice, Problems } from './submission-feedback';
 import { docUrl } from '../lib/content';
 
 type UploadProps = {
@@ -24,6 +24,8 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
 
+  const pages = files.filter(item => isMarkdown(item.file));
+
   function changeFiles(next: UploadFile[]) {
     setFiles(next.map(({ file, title }) => ({ file, title })));
     setResult(undefined);
@@ -35,14 +37,14 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
     if (pending || !selection.length) return;
     const next = new Map(files.map(item => [item.file.name, item]));
     for (const file of Array.from(selection)) {
-      if (!file.name.toLowerCase().endsWith('.md')) {
-        setError('Choose Markdown (.md) files only.');
+      if (!isMarkdown(file) && !/\.(png|jpe?g|gif|webp|svg)$/i.test(file.name)) {
+        setError('Choose Markdown files or supported images.');
         return;
       }
       next.set(file.name, { file });
     }
-    if (next.size > 20) {
-      setError('Choose up to 20 Markdown files at a time.');
+    if (next.size > 60 || [...next.values()].filter(item => isMarkdown(item.file)).length > 20) {
+      setError('Choose up to 20 Markdown files and 60 files in total.');
       return;
     }
     changeFiles([...next.values()]);
@@ -54,18 +56,20 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
   }
 
   async function submit(checkOnly: boolean) {
-    if (pending || !files.length) return;
+    if (pending || !pages.length) return;
     setPending(true);
     setChecked(false);
     setError('');
     try {
-      const drafts = [...files];
-      if (files.length === 1 && title && files[0].title === undefined) {
-        drafts[0] = { ...files[0], title };
-      }
+      const drafts = files.map(item => {
+        if (pages.length === 1 && item === pages[0] && title && item.title === undefined) {
+          return { ...item, title };
+        }
+        return item;
+      });
       const status = await uploadPages(directory, drafts, checkOnly);
       setResult(status);
-      setChecked(checkOnly && !status.errors.length && !status.conflicts.length);
+      setChecked(checkOnly && !status.errors.length && !status.conflicts.length && !status.pendingImages?.length);
       if (status.saved) {
         const destination = status.pages.length === 1 ? status.pages[0].path : directory;
         router.push(docUrl(destination));
@@ -91,9 +95,9 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
           add(event.dataTransfer.files);
         }}>
           <Upload size={22} aria-hidden />
-          <strong>Drop Markdown files here</strong>
+          <strong>Drop Markdown files and their images here</strong>
           <button className="button" disabled={pending} onClick={() => picker.current?.click()}>Choose files</button>
-          <input ref={picker} type="file" multiple accept=".md" hidden onChange={event => {
+          <input ref={picker} type="file" multiple accept=".md,.png,.jpg,.jpeg,.gif,.webp,.svg" hidden onChange={event => {
             if (event.target.files) add(event.target.files);
             event.target.value = '';
           }} />
@@ -121,9 +125,14 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
             </label>
           );
         })}
-        {result?.errors.map(problem => (
-          <p className="error" role="alert" key={problem.file + problem.message}>{problem.file}: {problem.message}</p>
-        ))}
+        {result && <Problems items={result.errors} />}
+        {result && <Problems items={result.warnings} warning />}
+        {!!result?.pendingImages?.length && (
+          <p className="muted" role="status">
+            New images can be checked here. To save, put these files in the destination folder and check again.{' '}
+            {result.pendingImages.join(', ')}
+          </p>
+        )}
         {result?.conflicts.map(conflict => {
           const item = files.find(entry => entry.file.name === conflict.key);
           return (
@@ -132,9 +141,9 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
           );
         })}
         {error && <p className="error" role="alert">{error}</p>}
-        {checked && <p className="muted" role="status">Ready to save {files.length} {files.length === 1 ? 'page' : 'pages'}.</p>}
+        {checked && <p className="muted" role="status">Ready to save {pages.length} {pages.length === 1 ? 'page' : 'pages'}.</p>}
         <div className="form-actions">
-          <button className="button" disabled={pending || !files.length} onClick={() => submit(true)}>Check files</button>
+          <button className="button" disabled={pending || !pages.length} onClick={() => submit(true)}>Check files</button>
           <button className="button primary" disabled={pending || !checked} onClick={() => submit(false)}>
             {pending ? 'Working...' : 'Save upload'}
           </button>

@@ -43,10 +43,14 @@ export function trashItem(kind: 'folder' | 'page', path: string[]) {
 
 export type Conflict = { key: string; canReplace: boolean; name: string; message: string };
 
+export type Problem = { file: string; line?: number; message: string };
+
 export type SaveResult = {
   saved: boolean;
   pages: { key: string; title: string; path: string[] }[];
-  errors: { file: string; message: string }[];
+  errors: Problem[];
+  warnings: Problem[];
+  pendingImages?: string[];
   conflicts: Conflict[];
 };
 
@@ -71,9 +75,13 @@ export type Decision = 'keep' | 'replace';
 export type UploadFile = { file: File; title?: string; decision?: Decision };
 
 export function uploadPages(directory: string[], files: UploadFile[], checkOnly: boolean) {
-  const pages = files.map(({ file, title, decision }) => ({ key: file.name, title, decision }));
+  const pages = files.filter(item => isMarkdown(item.file)).map(({ file, title, decision }) => ({ key: file.name, title, decision }));
   const data = new FormData();
   data.append('submission', JSON.stringify({ directory, pages, checkOnly }));
   for (const { file } of files) data.append('file', file);
   return request<SaveResult>('POST', '/api/pages', data);
+}
+
+export function isMarkdown(file: File) {
+  return file.name.toLowerCase().endsWith('.md');
 }

@@ -1,4 +1,4 @@
-import type { Conflict, Decision } from '../lib/client-api';
+import type { Conflict, Decision, Problem } from '../lib/client-api';
 
 type ConflictProps = {
   conflict: Conflict;
@@ -23,5 +23,20 @@ export function ConflictChoice({ conflict, decision, disabled, onChange }: Confl
         <option value="keep">Keep both</option>
       </select>
     </label>
+  );
+}
+
+export function Problems({ items, warning = false }: { items: Problem[]; warning?: boolean }) {
+  if (!items.length) return null;
+  return (
+    <div className={warning ? 'muted' : 'error'} role={warning ? 'status' : 'alert'}>
+      {items.map(({ file, line, message }, index) => (
+        <p key={index}>
+          {file !== 'editor' && <strong>{file} </strong>}
+          {line && <span>Line {line}. </span>}
+          {message}
+        </p>
+      ))}
+    </div>
   );
 }

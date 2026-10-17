@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { RequestError } from './errors.js';
+import type { Problem } from './attachments.js';
 import { readMarkdown } from './markdown/front-matter.js';
 import { firstHeading } from './markdown/renderer.js';
 import { isFolderPath, maxMarkdown } from './storage/index.js';
@@ -28,7 +29,8 @@ function uploadedPage(key: string, source: string, title?: string) {
   }
 
   const name = title ?? parsed.title ?? heading?.text ?? slugTitle(key.slice(0, -3));
-  return { title: name, markdown: body };
+  const offset = source.split(/\r\n?|\n/).length - parsed.body.split('\n').length;
+  return { title: name, markdown: body, offset, removedHeading: heading?.start };
 }
 
 async function readFiles(request: FastifyRequest) {
@@ -36,13 +38,17 @@ async function readFiles(request: FastifyRequest) {
   const files = new Map<string, Buffer>();
   if (!request.isMultipart()) return { body, files };
 
+  let totalSize = 0;
   for await (const part of request.parts()) {
     if (part.type === 'file') {
       const name = part.filename;
       if (part.fieldname !== 'file' || !name || name.length > 240 || files.has(name) || /[/\\:\x00-\x1f\x7f]/.test(name)) {
         throw new RequestError(400, 'Invalid or duplicate filename.');
       }
-      files.set(name, await part.toBuffer());
+      const bytes = await part.toBuffer();
+      totalSize += bytes.length;
+      if (totalSize > 80 * 1024 * 1024) throw new RequestError(413, 'Upload batches are limited to 80 MB.');
+      files.set(name, bytes);
       continue;
     }
 
@@ -67,10 +73,11 @@ export async function readSubmission(request: FastifyRequest) {
   const keys = new Set(pages.map(page => page.key));
   if (keys.size !== pages.length) throw new RequestError(400, 'Each page needs a unique filename.');
 
-  const errors = [];
+  const errors: Problem[] = [];
   const drafts = [];
-  for (const file of files.keys()) {
-    if (!keys.has(file)) errors.push({ file, message: 'Select a Markdown (.md) file.' });
+  const attachments = new Map<string, Buffer>();
+  for (const [file, bytes] of files) {
+    if (!keys.has(file)) attachments.set(file, bytes);
   }
 
   for (const page of pages) {
@@ -101,5 +108,5 @@ export async function readSubmission(request: FastifyRequest) {
     drafts.push({ ...page, ...uploadedPage(key, source, title) });
   }
 
-  return { directory, checkOnly, drafts, errors };
+  return { directory, checkOnly, drafts, errors, attachments };
 }
