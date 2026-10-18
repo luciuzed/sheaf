@@ -23,6 +23,15 @@ test('encodes each part of a document link', () => {
   expect(url).toBe('/docs/my%20guides/C%23%20notes');
 });
 
+test('search links encode the heading separately from the page name', () => {
+  const url = docUrl(['C# notes'], 'café');
+  expect(url).toBe('/docs/C%23%20notes#caf%C3%A9');
+});
+
+test('a page title match opens the page without a fragment', () => {
+  expect(docUrl(['intro'], '')).toBe('/docs/intro');
+});
+
 test('breadcrumbs include the folder and the current page', () => {
   const trail = findTrail([guides], ['my%20guides', 'intro']);
   expect(trail).toEqual([guides, intro]);

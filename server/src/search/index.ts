@@ -39,6 +39,8 @@ function result(section: Section, query: string, terms: string[]) {
   return { ...page, heading, anchor, snippet: snippet(context, query, terms) };
 }
 
+export type SearchHit = ReturnType<typeof result>;
+
 export function createSearch(directory: string) {
   const index = new MiniSearch<Section>({
     fields: ['title', 'heading', 'body'],

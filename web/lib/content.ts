@@ -1,7 +1,9 @@
 import type { PageSummary, TreeItem } from '../../server/src/storage/index.js';
 
-export function docUrl(path: string[]) {
-  return '/docs/' + path.map(encodeURIComponent).join('/');
+export function docUrl(path: string[], anchor?: string) {
+  const url = '/docs/' + path.map(encodeURIComponent).join('/');
+  if (!anchor) return url;
+  return url + '#' + encodeURIComponent(anchor);
 }
 
 export function isOnPath(href: string, active: string) {

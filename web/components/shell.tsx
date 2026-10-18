@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TreeItem } from '../../server/src/storage/index.js';
 import { docUrl, isOnPath } from '../lib/content';
+import { HeaderSearch } from './search';
 
 type BranchProps = {
   items: TreeItem[];
@@ -125,18 +126,21 @@ export function Shell({ items, readOnly, children }: ShellProps) {
           <BookOpen size={24} aria-hidden />
           Sheaf
         </Link>
-        {readOnly && <span className="library-status">Read-only</span>}
-        {!readOnly && <NewMenu />}
-        <button
-          className="mobile-menu"
-          type="button"
-          aria-label="Open documentation menu"
-          aria-haspopup="dialog"
-          aria-controls="documentation-menu"
-          onClick={() => drawer.current?.showModal()}
-        >
-          <Menu size={20} aria-hidden />
-        </button>
+        <HeaderSearch />
+        <div className="header-actions">
+          {readOnly && <span className="library-status">Read-only</span>}
+          {!readOnly && <NewMenu />}
+          <button
+            className="mobile-menu"
+            type="button"
+            aria-label="Open documentation menu"
+            aria-haspopup="dialog"
+            aria-controls="documentation-menu"
+            onClick={() => drawer.current?.showModal()}
+          >
+            <Menu size={20} aria-hidden />
+          </button>
+        </div>
       </header>
 
       <div className="app-layout">

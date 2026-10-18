@@ -1,7 +1,10 @@
-type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+import type { SearchHit } from '../../server/src/search/index.js';
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 async function request<T>(method: Method, endpoint: string, data?: unknown, signal?: AbortSignal): Promise<T> {
-  const headers = new Headers({ 'X-Sheaf': '1' });
+  const headers = new Headers();
+  if (method !== 'GET') headers.set('X-Sheaf', '1');
   let body;
   if (data instanceof FormData) {
     body = data;
@@ -19,6 +22,12 @@ async function request<T>(method: Method, endpoint: string, data?: unknown, sign
   const result = await response.json();
   if (!response.ok) throw new Error(result.message ?? 'Could not complete the request.');
   return result;
+}
+
+export async function searchPages(query: string, signal: AbortSignal) {
+  const url = '/api/search?q=' + encodeURIComponent(query);
+  const response = await request<{ results: SearchHit[] }>('GET', url, undefined, signal);
+  return response.results;
 }
 
 export function previewPage(directory: string[], markdown: string, images: string[], signal: AbortSignal) {
