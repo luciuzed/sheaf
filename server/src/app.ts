@@ -22,18 +22,9 @@ const folderInput = z.object({
 });
 
 const previewInput = z.object({
+  images: z.array(z.string()).max(60).default([]),
   directory: z.array(z.string()).refine(isFolderPath).default([]),
   markdown: z.string(),
-});
-
-const editInput = z.object({
-  checkOnly: z.boolean().default(false),
-  pages: z.array(z.object({
-    key: z.string().min(1).max(240),
-    title: titleSchema,
-    markdown: z.string(),
-    decision: z.literal('keep').optional(),
-  })).length(1),
 });
 
 function pageImages(folder: string[], names: string[]) {
@@ -152,7 +143,12 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
     const names = await imageNames(directory, folder);
     const { title, body } = readMarkdown(markdown);
-    const rendered = await renderMarkdown(body, pageImages(folder, names));
+    const stored = pageImages(folder, names);
+    const local = new Map<string, string>();
+    for (const name of input.data.images) {
+      if (isImageName(name)) local.set(name.toLowerCase(), '/preview-image/' + encodeURIComponent(name));
+    }
+    const rendered = await renderMarkdown(body, name => local.get(name.toLowerCase()) ?? stored(name));
     return { title, ...rendered };
   });
 
@@ -165,13 +161,8 @@ export async function createApp(directory: string, options: FastifyServerOptions
     const path = request.params['*'].split('/');
     if (!isPagePath(path)) throw new RequestError(400, 'Invalid page path.');
 
-    const input = editInput.safeParse(request.body);
-    if (!input.success) {
-      throw new RequestError(400, 'Edit one page with a title of up to 200 characters.');
-    }
-
-    const { pages, checkOnly } = input.data;
-    return write(() => editPage(directory, path, pages[0], checkOnly));
+    const submission = await readSubmission(request, true);
+    return write(() => editPage(directory, path, submission));
   });
 
   app.get<PathRoute>('/api/pages/*', async (request, reply) => {

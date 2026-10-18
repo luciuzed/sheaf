@@ -14,11 +14,11 @@ async function setup() {
   const folder = join(directory, 'guides');
   await mkdir(folder);
 
-  async function upload(files: Upload[], checkOnly = false) {
+  async function upload(files: Upload[], checkOnly = false, imageDecisions = {}) {
     const form = new FormData();
     const markdown = files.filter(file => file.key.endsWith('.md'));
     const pages = markdown.map(({ key, decision }) => ({ key, decision }));
-    form.append('submission', JSON.stringify({ directory: ['guides'], pages, checkOnly }));
+    form.append('submission', JSON.stringify({ directory: ['guides'], pages, checkOnly, imageDecisions }));
     for (const file of files) form.append('file', new Blob([file.body]), file.key);
 
     const request = new Request('http://localhost', { method: 'POST', body: form });
@@ -158,4 +158,63 @@ test('an image already in the folder can be reused', async () => {
   const response = await upload([{ key: 'intro.md', body: '![](logo.svg)' }]);
 
   expect(response.json().saved).toBe(true);
+});
+
+test('renamed images keep their captions and leave code samples alone', async () => {
+  const { folder, upload } = await setup();
+  const body = '![Map][pic]\n\n[pic]: <City Map.svg> "Downtown"\n\n    ![](<City Map.svg>)';
+  const image = { key: 'City Map.svg', body: logo.body };
+  const result = await upload([{ key: 'maps.md', body }, image]);
+
+  expect(result.json().saved).toBe(true);
+  const markdown = await readFile(join(folder, 'maps.md'), 'utf8');
+  expect(markdown).toContain('![Map](<city-map.svg> "Downtown")');
+  expect(markdown).toContain('    ![](<City Map.svg>)');
+  expect(await readFile(join(folder, 'city-map.svg'), 'utf8')).toBe(logo.body);
+});
+
+const intro = { key: 'intro.md', body: '![](logo.svg)' };
+const oldLogo = '<svg xmlns="http://www.w3.org/2000/svg" width="32"/>';
+
+test('a different image with the same name needs a decision', async () => {
+  const { folder, upload } = await setup();
+  await writeFile(join(folder, 'logo.svg'), oldLogo);
+
+  const result = await upload([intro, logo]);
+
+  expect(result.json().conflicts[0].kind).toBe('image');
+  expect(await readFile(join(folder, 'logo.svg'), 'utf8')).toBe(oldLogo);
+  expect(await readdir(folder)).toEqual(['logo.svg']);
+});
+
+test('renaming the upload leaves the original image in place', async () => {
+  const { folder, upload } = await setup();
+  await writeFile(join(folder, 'logo.svg'), oldLogo);
+
+  await upload([intro, logo], false, { 'logo.svg': 'rename' });
+
+  expect(await readFile(join(folder, 'logo.svg'), 'utf8')).toBe(oldLogo);
+  expect(await readFile(join(folder, 'logo-2.svg'), 'utf8')).toBe(logo.body);
+  expect(await readFile(join(folder, 'intro.md'), 'utf8')).toContain('logo-2.svg');
+});
+
+test('replacing an image keeps its URL', async () => {
+  const { folder, upload } = await setup();
+  await writeFile(join(folder, 'logo.svg'), oldLogo);
+
+  await upload([intro, logo], false, { 'logo.svg': 'replace' });
+
+  expect(await readFile(join(folder, 'logo.svg'), 'utf8')).toBe(logo.body);
+  expect(await readFile(join(folder, 'intro.md'), 'utf8')).toContain('![](logo.svg)');
+});
+
+test('a failed page save restores the previous image', async () => {
+  const { folder, upload } = await setup();
+  await mkdir(join(folder, '_meta.json'));
+  await writeFile(join(folder, 'logo.svg'), oldLogo);
+
+  const result = await upload([intro, logo], false, { 'logo.svg': 'replace' });
+
+  expect(result.statusCode).toBe(409);
+  expect(await readFile(join(folder, 'logo.svg'), 'utf8')).toBe(oldLogo);
 });

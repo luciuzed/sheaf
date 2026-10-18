@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { previewPage } from '../lib/client-api';
+import { previewPage, type UploadFile } from '../lib/client-api';
 import { MarkdownView } from './markdown-view';
 
 type PreviewProps = {
   directory: string[];
   markdown: string;
+  files: UploadFile[];
 };
 
-export function EditorPreview({ directory, markdown }: PreviewProps) {
+export function EditorPreview({ directory, markdown, files }: PreviewProps) {
   const [html, setHtml] = useState('');
   const [error, setError] = useState('');
 
@@ -20,11 +21,20 @@ export function EditorPreview({ directory, markdown }: PreviewProps) {
 
     const controller = new AbortController();
     const { signal } = controller;
+    const urls: string[] = [];
     async function update() {
       try {
-        const result = await previewPage(directory, markdown, signal);
+        const names = files.map(item => item.file.name);
+        const result = await previewPage(directory, markdown, names, signal);
         if (signal.aborted) return;
-        setHtml(result.html);
+        let preview = result.html;
+        for (const { file } of files) {
+          const url = URL.createObjectURL(file);
+          urls.push(url);
+          const source = '/preview-image/' + encodeURIComponent(file.name);
+          preview = preview.replaceAll('src="' + source + '"', 'src="' + url + '"');
+        }
+        setHtml(preview);
         setError('');
       } catch (failure) {
         if (signal.aborted) return;
@@ -37,8 +47,9 @@ export function EditorPreview({ directory, markdown }: PreviewProps) {
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      for (const url of urls) URL.revokeObjectURL(url);
     };
-  }, [directory, markdown]);
+  }, [directory, markdown, files]);
 
   return (
     <div className="editor-preview" aria-label="Live preview">

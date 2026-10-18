@@ -8,7 +8,8 @@ import { isFolderPath, maxMarkdown } from './storage/index.js';
 import { slugTitle } from './storage/names.js';
 
 const submission = z.object({
-  directory: z.array(z.string()).min(1).refine(isFolderPath),
+  directory: z.array(z.string()).refine(isFolderPath).default([]),
+  imageDecisions: z.record(z.string(), z.enum(['rename', 'replace'])).default({}),
   checkOnly: z.boolean().default(false),
   pages: z.array(z.object({
     key: z.string().min(1).max(240),
@@ -64,12 +65,14 @@ async function readFiles(request: FastifyRequest) {
   return { body, files };
 }
 
-export async function readSubmission(request: FastifyRequest) {
+export async function readSubmission(request: FastifyRequest, editing = false) {
   const { body, files } = await readFiles(request);
   const input = submission.safeParse(body);
   if (!input.success) throw new RequestError(400, 'Choose a folder and submit 1 to 20 pages with valid titles.');
 
-  const { directory, checkOnly, pages } = input.data;
+  const { directory, checkOnly, pages, imageDecisions } = input.data;
+  if (!editing && !directory.length) throw new RequestError(400, 'Choose a folder.');
+  if (editing && pages.length !== 1) throw new RequestError(400, 'Edit one page at a time.');
   const keys = new Set(pages.map(page => page.key));
   if (keys.size !== pages.length) throw new RequestError(400, 'Each page needs a unique filename.');
 
@@ -108,5 +111,5 @@ export async function readSubmission(request: FastifyRequest) {
     drafts.push({ ...page, ...uploadedPage(key, source, title) });
   }
 
-  return { directory, checkOnly, drafts, errors, attachments };
+  return { directory, checkOnly, drafts, errors, attachments, imageDecisions };
 }

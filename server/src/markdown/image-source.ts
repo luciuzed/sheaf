@@ -1,22 +1,23 @@
-import type { Image, ImageReference, Nodes } from 'mdast';
+import type { Definition, Image, ImageReference, Nodes } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import type { Token } from 'markdown-it';
 
-type Reference = { url: string; line: number };
+type Source = { start: number; end: number; line: number; alt: string; title?: string | null };
+type Reference = { url: string; line: number; source?: Source };
 
 function sourceLines(body: string, normalize: (url: string) => string) {
   const document = fromMarkdown(body, {
     extensions: [gfm(), { disable: { null: ['htmlFlow', 'htmlText', 'setextUnderline'] } }],
     mdastExtensions: [gfmFromMarkdown()],
   });
-  const definitions = new Map<string, string>();
+  const definitions = new Map<string, Definition>();
   const images: (Image | ImageReference)[] = [];
 
   function visit(node: Nodes) {
     if (node.type === 'definition' && !definitions.has(node.identifier)) {
-      definitions.set(node.identifier, node.url);
+      definitions.set(node.identifier, node);
     }
     if (node.type === 'image' || node.type === 'imageReference') images.push(node);
     if ('children' in node) {
@@ -25,13 +26,15 @@ function sourceLines(body: string, normalize: (url: string) => string) {
   }
   visit(document);
 
-  const lines = new Map<string, number[]>();
+  const lines = new Map<string, Source[]>();
   for (const image of images) {
-    const url = image.type === 'image' ? image.url : definitions.get(image.identifier);
-    if (url === undefined || !image.position) continue;
-    const key = normalize(url);
+    const target = image.type === 'image' ? image : definitions.get(image.identifier);
+    const start = image.position?.start;
+    const end = image.position?.end;
+    if (!target || start?.offset === undefined || end?.offset === undefined) continue;
+    const key = normalize(target.url);
     const matches = lines.get(key) ?? [];
-    matches.push(image.position.start.line);
+    matches.push({ start: start.offset, end: end.offset, line: start.line, alt: image.alt ?? '', title: target.title });
     lines.set(key, matches);
   }
   return lines;
@@ -40,7 +43,7 @@ function sourceLines(body: string, normalize: (url: string) => string) {
 // The renderer decides what counts as an image. The source parser locates it within a paragraph.
 export function imageLocations(body: string, tokens: Token[], normalize: (url: string) => string) {
   const references: Reference[] = [];
-  let lines: Map<string, number[]> | undefined;
+  let lines: Map<string, Source[]> | undefined;
   let row: Token['map'] = null;
 
   function collect(children: Token[], start: number, end: number) {
@@ -50,14 +53,12 @@ export function imageLocations(body: string, tokens: Token[], normalize: (url: s
         continue;
       }
       const url = String(token.attrGet('src') ?? '');
-      let line = start + 1;
-      if (end > line) {
-        lines ??= sourceLines(body, normalize);
-        const matches = lines.get(url);
-        while (matches?.length && matches[0] <= start) matches.shift();
-        if (matches?.length && matches[0] <= end) line = matches.shift()!;
-      }
-      references.push({ url, line });
+      lines ??= sourceLines(body, normalize);
+      const matches = lines.get(url);
+      while (matches?.length && matches[0].line <= start) matches.shift();
+      let source;
+      if (matches?.length && matches[0].line <= end) source = matches.shift();
+      references.push({ url, line: source?.line ?? start + 1, source });
     }
   }
 
@@ -69,4 +70,20 @@ export function imageLocations(body: string, tokens: Token[], normalize: (url: s
     collect(token.children, start, end);
   }
   return references;
+}
+
+export type ImageEdit = { source: Source; filename: string };
+
+function escapeText(value: string) {
+  return value.replace(/[\\[\]"]/g, '\\$&').replace(/\s*\n\s*/g, ' ');
+}
+
+export function rewriteImages(body: string, edits: ImageEdit[]) {
+  // Work backwards so each position still points into the original Markdown.
+  for (const { source, filename } of edits.reverse()) {
+    const title = source.title ? ' "' + escapeText(source.title) + '"' : '';
+    const link = '![' + escapeText(source.alt) + '](<' + encodeURIComponent(filename) + '>' + title + ')';
+    body = body.slice(0, source.start) + link + body.slice(source.end);
+  }
+  return body;
 }

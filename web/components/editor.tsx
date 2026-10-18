@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { savePage, type Decision, type Conflict, type Problem } from '../lib/client-api';
+import { savePage, type Decision, type SaveResult, type UploadFile } from '../lib/client-api';
 import { docUrl } from '../lib/content';
 import { ConflictChoice, Problems } from './submission-feedback';
 import { EditorPreview } from './editor-preview';
@@ -26,10 +26,10 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
   const [tab, setTab] = useState<'write' | 'preview'>('write');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [problems, setProblems] = useState<Problem[]>([]);
-  const [conflict, setConflict] = useState<Conflict>();
+  const [files, setFiles] = useState<UploadFile[]>([]);
+  const [result, setResult] = useState<SaveResult>();
   const [decision, setDecision] = useState<Decision>();
-  const dirty = title !== initialTitle || markdown !== initialBody;
+  const dirty = files.length > 0 || title !== initialTitle || markdown !== initialBody;
 
   useEffect(() => {
     function saveShortcut(event: KeyboardEvent) {
@@ -86,7 +86,7 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
   function changeTitle(value: string) {
     setTitle(value);
     setError('');
-    setConflict(undefined);
+    setResult(undefined);
     setDecision(undefined);
   }
 
@@ -108,21 +108,17 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
     }
 
     setSaving(true);
-    setProblems([]);
+    setResult(undefined);
     setError('');
     try {
-      const result = await savePage({ directory, title: title.trim(), markdown, decision, previous });
+      const result = await savePage({ directory, title: title.trim(), markdown, decision, previous, files });
       if (result.saved) {
         router.push(docUrl(result.pages[0].path));
         router.refresh();
         return;
       }
 
-      if (result.errors.length) {
-        setProblems(result.errors);
-      } else {
-        setConflict(result.conflicts[0]);
-      }
+      setResult(result);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save the page.');
     }
@@ -148,10 +144,21 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
           <input maxLength={200} value={title} disabled={saving} onChange={event => changeTitle(event.target.value)} />
         </label>
         {error && <p className="error" role="alert">{error}</p>}
-        <Problems items={problems} />
-        {conflict && (
-          <ConflictChoice conflict={conflict} decision={decision} disabled={saving} onChange={setDecision} />
-        )}
+        {result && <Problems items={result.errors} />}
+        {result && <Problems items={result.warnings} warning />}
+        {result?.conflicts.map(conflict => {
+          if (conflict.kind === 'page') {
+            return <ConflictChoice key={conflict.key} conflict={conflict} decision={decision}
+              disabled={saving} onChange={setDecision} />;
+          }
+          const image = files.find(item => item.file.name === conflict.key);
+          return (
+            <ConflictChoice key={conflict.key} conflict={conflict} decision={image?.decision}
+              disabled={saving} onChange={choice => {
+                setFiles(files.map(item => item === image ? { ...item, decision: choice } : item));
+              }} />
+          );
+        })}
       </form>
       <div className="editor-tabs" role="group" aria-label="Editor view">
         <button className="button" type="button" aria-pressed={tab === 'write'} onClick={() => setTab('write')}>
@@ -162,8 +169,12 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
         </button>
       </div>
       <div className="editor-grid" data-tab={tab}>
-        <EditorSource markdown={markdown} onChange={setMarkdown} disabled={saving} />
-        <EditorPreview markdown={markdown} directory={directory} />
+        <EditorSource markdown={markdown} onChange={setMarkdown} disabled={saving} files={files}
+          onFiles={next => {
+            setResult(undefined);
+            setFiles(next);
+          }} />
+        <EditorPreview markdown={markdown} directory={directory} files={files} />
       </div>
     </section>
   );

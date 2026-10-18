@@ -1,11 +1,11 @@
 'use client';
 
-import { Upload, X } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { isMarkdown, uploadPages, type SaveResult, type UploadFile } from '../lib/client-api';
-import { ConflictChoice, Problems } from './submission-feedback';
+import { ConflictChoice, Problems, SelectedFiles } from './submission-feedback';
 import { docUrl } from '../lib/content';
 
 type UploadProps = {
@@ -69,7 +69,7 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
       });
       const status = await uploadPages(directory, drafts, checkOnly);
       setResult(status);
-      setChecked(checkOnly && !status.errors.length && !status.conflicts.length && !status.pendingImages?.length);
+      setChecked(checkOnly && !status.errors.length && !status.conflicts.length);
       if (status.saved) {
         const destination = status.pages.length === 1 ? status.pages[0].path : directory;
         router.push(docUrl(destination));
@@ -102,19 +102,7 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
             event.target.value = '';
           }} />
         </div>
-        {files.length > 0 && (
-          <ul className="file-list">
-            {files.map(item => (
-              <li key={item.file.name}>
-                <span>{item.file.name}</span>
-                <button className="button small" aria-label={'Remove ' + item.file.name} disabled={pending}
-                  onClick={() => changeFiles(files.filter(file => file !== item))}>
-                  <X size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <SelectedFiles files={files} disabled={pending} remove={item => changeFiles(files.filter(file => file !== item))} />
         {result?.pages.map(page => {
           const item = files.find(entry => entry.file.name === page.key);
           return (
@@ -127,12 +115,6 @@ export function UploadFlow({ directory, title, files, setFiles, onBack }: Upload
         })}
         {result && <Problems items={result.errors} />}
         {result && <Problems items={result.warnings} warning />}
-        {!!result?.pendingImages?.length && (
-          <p className="muted" role="status">
-            New images can be checked here. To save, put these files in the destination folder and check again.{' '}
-            {result.pendingImages.join(', ')}
-          </p>
-        )}
         {result?.conflicts.map(conflict => {
           const item = files.find(entry => entry.file.name === conflict.key);
           return (

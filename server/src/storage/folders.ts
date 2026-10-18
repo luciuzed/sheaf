@@ -25,7 +25,7 @@ export async function saveMetadata(folder: string, title: string | undefined, or
 }
 
 // Keep the previous file in place until the new contents are ready.
-export async function replaceFile(folder: string, name: string, contents: string) {
+export async function replaceFile(folder: string, name: string, contents: string | Buffer) {
   const temporary = join(folder, '.write-' + randomUUID());
   try {
     await writeFile(temporary, contents, { flag: 'wx', flush: true });

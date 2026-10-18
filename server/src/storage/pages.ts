@@ -1,19 +1,12 @@
 import { open, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { RequestError } from '../errors.js';
-import { checkImages } from '../attachments.js';
+import { checkImages, type ImageWrite } from '../attachments.js';
 import { updateMarkdown, writeMarkdown } from '../markdown/front-matter.js';
 import { replaceFile, saveMetadata } from './folders.js';
 import { isReadOnly, libraryFolder, maxMarkdown, readPage, readSection } from './index.js';
 import type { readSubmission } from '../uploads.js';
 import { slugFor } from './names.js';
-
-type PageInput = {
-  key: string;
-  title: string;
-  markdown: string;
-  decision?: 'keep';
-};
 
 function nextFreeSlug(base: string, taken: Set<string>) {
   let slug = base;
@@ -26,11 +19,7 @@ function nextFreeSlug(base: string, taken: Set<string>) {
   return slug;
 }
 
-type Section = { title?: string; order: string[] };
-
-async function writeNewPage(folder: string, slug: string, contents: string, section?: Section) {
-  const filename = join(folder, slug + '.md');
-
+async function writeNewFile(filename: string, contents: string | Buffer) {
   // Another editor could have created the file since we checked the name.
   const file = await open(filename, 'wx');
   try {
@@ -40,9 +29,26 @@ async function writeNewPage(folder: string, slug: string, contents: string, sect
     } finally {
       await file.close();
     }
-    if (section) await saveMetadata(folder, section.title, section.order);
   } catch (error) {
     await unlink(filename);
+    throw error;
+  }
+}
+
+async function saveWithImages(folder: string, images: ImageWrite[], savePages: () => Promise<void>) {
+  const written: ImageWrite[] = [];
+  try {
+    for (const image of images) {
+      if (image.original) await replaceFile(folder, image.name, image.bytes);
+      else await writeNewFile(join(folder, image.name), image.bytes);
+      written.push(image);
+    }
+    await savePages();
+  } catch (error) {
+    for (const image of written.reverse()) {
+      if (image.original) await replaceFile(folder, image.name, image.original);
+      else await unlink(join(folder, image.name));
+    }
     throw error;
   }
 }
@@ -66,7 +72,7 @@ async function saveBatch(root: string, directory: string[], folder: string, writ
       if (page.original !== undefined) {
         await replaceFile(folder, page.slug + '.md', page.contents);
       } else {
-        await writeNewPage(folder, page.slug, page.contents);
+        await writeNewFile(join(folder, page.slug + '.md'), page.contents);
         order.push(page.slug);
       }
       saved.push(page);
@@ -93,6 +99,8 @@ export async function createPages(root: string, submission: Submission) {
   const taken = new Set(names.map(name => name.toLowerCase().replace(/\.md$/, '')));
   const planned = new Set<string>();
   const pages = [];
+  const images = await checkImages(root, directory, folder, drafts, submission.attachments, submission.imageDecisions);
+  errors.push(...images.errors);
   const conflicts = [];
   const writes: PageWrite[] = [];
 
@@ -124,12 +132,12 @@ export async function createPages(root: string, submission: Submission) {
     writes.push({ slug, contents, original });
   }
 
-  const images = await checkImages(root, directory, drafts, submission.attachments);
-  const { warnings, pendingImages } = images;
-  errors.push(...images.errors);
-  const saved = !checkOnly && !errors.length && !conflicts.length && !pendingImages.length;
-  if (saved) await saveBatch(root, directory, folder, writes);
-  return { saved, pages, errors, warnings, conflicts, pendingImages };
+  conflicts.push(...images.conflicts);
+  const saved = !checkOnly && !errors.length && !conflicts.length;
+  if (saved) {
+    await saveWithImages(folder, images.writes, () => saveBatch(root, directory, folder, writes));
+  }
+  return { saved, pages, errors, warnings: images.warnings, conflicts };
 }
 
 async function renamePage(root: string, path: string[], folder: string, slug: string, contents: string) {
@@ -139,8 +147,9 @@ async function renamePage(root: string, path: string[], folder: string, slug: st
   const order = previousOrder.map(name => name === oldSlug ? slug : name);
 
   // Keep the original until both the new page and its position are saved.
-  await writeNewPage(folder, slug, contents, { title: section.title, order });
+  await writeNewFile(join(folder, slug + '.md'), contents);
   try {
+    await saveMetadata(folder, section.title, order);
     await unlink(join(folder, oldSlug + '.md'));
   } catch (error) {
     await unlink(join(folder, slug + '.md'));
@@ -149,7 +158,7 @@ async function renamePage(root: string, path: string[], folder: string, slug: st
   }
 }
 
-export async function editPage(root: string, path: string[], page: PageInput, checkOnly: boolean) {
+export async function editPage(root: string, path: string[], submission: Submission) {
   const previous = await readPage(root, path);
   if (!previous) throw new RequestError(404, 'Page not found.');
   if (await isReadOnly(root)) throw new RequestError(403, 'This library is read-only.');
@@ -158,13 +167,19 @@ export async function editPage(root: string, path: string[], page: PageInput, ch
   const folder = await libraryFolder(root, directory);
   if (!folder) throw new RequestError(404, 'Folder not found.');
 
+  const { drafts, errors, checkOnly, attachments, imageDecisions } = submission;
+  const images = await checkImages(root, directory, folder, drafts, attachments, imageDecisions);
+  const { conflicts, warnings } = images;
+  errors.push(...images.errors);
+  const page = drafts[0];
+  if (!page) return { saved: false, pages: [], errors, warnings, conflicts };
+
   const { key, title } = page;
   const oldSlug = previous.summary.slug;
   const slug = title === previous.summary.title ? oldSlug : slugFor(title);
   const contents = updateMarkdown(previous.markdown, title, page.markdown);
   checkSize(contents);
 
-  const { errors } = await checkImages(root, directory, [page]);
   if (slug !== oldSlug) {
     const names = await readdir(folder);
     for (const name of names) {
@@ -176,15 +191,14 @@ export async function editPage(root: string, path: string[], page: PageInput, ch
     }
   }
 
-  const saved = !checkOnly && errors.length === 0;
+  const saved = !checkOnly && !errors.length && !conflicts.length;
   if (saved) {
-    if (slug === oldSlug) {
-      await replaceFile(folder, slug + '.md', contents);
-    } else {
-      await renamePage(root, path, folder, slug, contents);
-    }
+    await saveWithImages(folder, images.writes, async () => {
+      if (slug === oldSlug) await replaceFile(folder, slug + '.md', contents);
+      else await renamePage(root, path, folder, slug, contents);
+    });
   }
 
   const result = { key, title, path: [...directory, slug] };
-  return { saved, pages: [result], errors, warnings: [], conflicts: [] };
+  return { saved, pages: [result], errors, warnings, conflicts };
 }

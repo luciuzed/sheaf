@@ -21,8 +21,8 @@ async function request<T>(method: Method, endpoint: string, data?: unknown, sign
   return result;
 }
 
-export function previewPage(directory: string[], markdown: string, signal: AbortSignal) {
-  return request<{ html: string }>('POST', '/api/preview', { directory, markdown }, signal);
+export function previewPage(directory: string[], markdown: string, images: string[], signal: AbortSignal) {
+  return request<{ html: string }>('POST', '/api/preview', { directory, markdown, images }, signal);
 }
 
 export async function createFolder(title: string, parent: string[]) {
@@ -41,7 +41,7 @@ export function trashItem(kind: 'folder' | 'page', path: string[]) {
   return request<void>('DELETE', endpoint + path.map(encodeURIComponent).join('/'));
 }
 
-export type Conflict = { key: string; canReplace: boolean; name: string; message: string };
+export type Conflict = { kind: 'page' | 'image'; key: string; canReplace: boolean; name: string; message: string };
 
 export type Problem = { file: string; line?: number; message: string };
 
@@ -50,7 +50,6 @@ export type SaveResult = {
   pages: { key: string; title: string; path: string[] }[];
   errors: Problem[];
   warnings: Problem[];
-  pendingImages?: string[];
   conflicts: Conflict[];
 };
 
@@ -60,25 +59,37 @@ type PageDraft = {
   markdown: string;
   decision?: Decision;
   previous?: string[];
+  files: UploadFile[];
 };
 
-export function savePage({ directory, title, markdown, decision, previous }: PageDraft) {
-  const page = { key: 'editor', title, markdown, decision };
-  if (previous) {
-    const path = previous.map(encodeURIComponent).join('/');
-    return request<SaveResult>('PUT', '/api/pages/' + path, { pages: [page] });
+export type Decision = 'keep' | 'replace' | 'rename';
+export type UploadFile = { file: File; title?: string; decision?: Decision };
+
+function withFiles(submission: object, files: UploadFile[]) {
+  const imageDecisions: Record<string, Decision> = {};
+  for (const { file, decision } of files) {
+    if (!isMarkdown(file) && decision) imageDecisions[file.name] = decision;
   }
-  return request<SaveResult>('POST', '/api/pages', { directory, pages: [page] });
+  const data = new FormData();
+  data.append('submission', JSON.stringify({ ...submission, imageDecisions }));
+  for (const { file } of files) data.append('file', file);
+  return data;
 }
 
-export type Decision = 'keep' | 'replace';
-export type UploadFile = { file: File; title?: string; decision?: Decision };
+export function savePage({ directory, title, markdown, decision, previous, files }: PageDraft) {
+  const page = { key: 'editor', title, markdown, decision };
+  const submission = { directory, pages: [page] };
+  const data = files.length ? withFiles(submission, files) : submission;
+  if (previous) {
+    const path = previous.map(encodeURIComponent).join('/');
+    return request<SaveResult>('PUT', '/api/pages/' + path, data);
+  }
+  return request<SaveResult>('POST', '/api/pages', data);
+}
 
 export function uploadPages(directory: string[], files: UploadFile[], checkOnly: boolean) {
   const pages = files.filter(item => isMarkdown(item.file)).map(({ file, title, decision }) => ({ key: file.name, title, decision }));
-  const data = new FormData();
-  data.append('submission', JSON.stringify({ directory, pages, checkOnly }));
-  for (const { file } of files) data.append('file', file);
+  const data = withFiles({ directory, pages, checkOnly }, files);
   return request<SaveResult>('POST', '/api/pages', data);
 }
 

@@ -1,5 +1,8 @@
-import { Bold, CheckSquare, Code, Italic, Link2, List, ListOrdered, Minus, Quote, Strikethrough, Table2 } from 'lucide-react';
+import { Bold, CheckSquare, Code, ImagePlus, Italic, Link2, List, ListOrdered, Minus, Quote, Strikethrough, Table2 } from 'lucide-react';
 import { useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { imageFilename } from '../../server/src/markdown/image-name';
+import type { UploadFile } from '../lib/client-api';
+import { SelectedFiles } from './submission-feedback';
 import { codeDelimiter, formatLines, insertBlock, markdownLink, type Selection } from '../lib/formatting';
 
 const colors = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'gray'];
@@ -21,18 +24,47 @@ function Tool({ label, action, children }: ToolProps) {
 }
 
 type SourceProps = {
+  files: UploadFile[];
+  onFiles: (files: UploadFile[]) => void;
   markdown: string;
   onChange: (value: string) => void;
   disabled: boolean;
 };
 
-export function EditorSource({ markdown, onChange, disabled }: SourceProps) {
+export function EditorSource({ markdown, onChange, disabled, files, onFiles }: SourceProps) {
+  const images = useRef<HTMLInputElement>(null);
+  const [imageError, setImageError] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLDetailsElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const linkRange = useRef<Selection>({ start: 0, end: 0 });
   const [label, setLabel] = useState('');
   const [address, setAddress] = useState('');
+
+  function addImages(incoming: FileList) {
+    const taken = new Set(files.map(item => item.file.name));
+    const selected: UploadFile[] = [];
+    const links = [];
+    setImageError('');
+    for (const file of Array.from(incoming)) {
+      if (taken.size >= 60) {
+        setImageError('Choose up to 60 images.');
+        break;
+      }
+      if (!/\.(png|jpe?g|gif|webp|svg)$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
+        setImageError('Choose PNG, JPEG, GIF, WebP, or SVG images up to 10 MB each.');
+        continue;
+      }
+      const name = imageFilename(file.name, taken);
+      taken.add(name);
+      selected.push({ file: new File([file], name, { type: file.type }) });
+      const alt = name.slice(0, name.lastIndexOf('.')).replace(/[-_]/g, ' ');
+      links.push('![' + alt + '](' + name + ')');
+    }
+    if (!selected.length) return;
+    onFiles([...files, ...selected]);
+    block(links.join('\n\n'));
+  }
 
   function selection() {
     const input = field.current!;
@@ -159,6 +191,7 @@ export function EditorSource({ markdown, onChange, disabled }: SourceProps) {
           <option value="WARNING">Warning</option>
         </select>
         <Tool label="Link" action={openLink}><Link2 size={17} /></Tool>
+        <Tool label="Image" action={() => images.current?.click()}><ImagePlus size={17} /></Tool>
         <Tool label="Table" action={() => block(table)}><Table2 size={17} /></Tool>
         <Tool label="Divider" action={() => block('---')}><Minus size={17} /></Tool>
       </div>
@@ -172,7 +205,27 @@ export function EditorSource({ markdown, onChange, disabled }: SourceProps) {
         readOnly={disabled}
         onChange={event => onChange(event.target.value)}
         onKeyDown={formatShortcut}
+        onPaste={event => {
+          if (!event.clipboardData.files.length) return;
+          event.preventDefault();
+          addImages(event.clipboardData.files);
+        }}
+        onDragOver={event => {
+          if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+        }}
+        onDrop={event => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          addImages(event.dataTransfer.files);
+        }}
       />
+      <input type="file" hidden multiple ref={images} accept=".png,.jpg,.jpeg,.gif,.webp,.svg"
+        onChange={event => {
+          if (event.target.files) addImages(event.target.files);
+          event.target.value = '';
+        }} />
+      {imageError && <p role="alert" className="error">{imageError}</p>}
+      <SelectedFiles files={files} disabled={disabled} remove={item => onFiles(files.filter(file => file !== item))} />
       <dialog className="dialog" aria-label="Insert link" ref={dialog}>
         <form className="form-stack" onSubmit={addLink}>
           <h2>Insert link</h2>
