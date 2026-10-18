@@ -47,11 +47,13 @@ markdown.renderer.rules.image = (tokens, index, options, env, renderer) => {
   return `<span class="image-unavailable">${label}</span>`;
 };
 
-function headingText(tokens: Token[]): string {
+function plainText(tokens: Token[]): string {
   let text = '';
   for (const token of tokens) {
-    if (token.children) {
-      text += headingText(token.children);
+    if (token.type === 'softbreak' || token.type === 'hardbreak') {
+      text += ' ';
+    } else if (token.children) {
+      text += plainText(token.children);
     } else {
       text += token.content;
     }
@@ -126,7 +128,7 @@ export function firstHeading(body: string) {
   const tokens = markdown.parse(body, {});
   for (const [index, token] of tokens.entries()) {
     if (token.type !== 'heading_open' || token.tag !== 'h1' || !token.map) continue;
-    const text = headingText(tokens[index + 1].children ?? []).trim();
+    const text = plainText(tokens[index + 1].children ?? []).trim();
     const [start, end] = token.map;
     if (text) return { text, start, end };
   }
@@ -146,7 +148,7 @@ export function referencedImages(body: string) {
   return names;
 }
 
-export async function renderMarkdown(body: string, imageUrl?: ImageUrl) {
+function parsePage(body: string) {
   const tokens = markdown.parse(body, {});
   const headings: Heading[] = [];
   // Keep heading links separate from the reader's own navigation targets.
@@ -156,7 +158,7 @@ export async function renderMarkdown(body: string, imageUrl?: ImageUrl) {
     if (token.type !== 'heading_open') continue;
 
     // MarkdownIt puts the heading text between the opening and closing tags.
-    const text = headingText(tokens[index + 1].children ?? []);
+    const text = plainText(tokens[index + 1].children ?? []);
     const id = headingId(text, used);
     const level = Number(token.tag.slice(1));
     const [line, endLine] = token.map ?? [0, 0];
@@ -165,6 +167,31 @@ export async function renderMarkdown(body: string, imageUrl?: ImageUrl) {
     token.attrSet('id', id);
   }
 
+  return { tokens, headings };
+}
+
+export function searchSections(body: string) {
+  const { tokens, headings } = parsePage(body);
+  let section = { heading: '', anchor: '', text: '' };
+  const sections = [section];
+  let nextHeading = 0;
+
+  for (const [index, token] of tokens.entries()) {
+    if (token.type === 'heading_open') {
+      const heading = headings[nextHeading++];
+      section = { heading: heading.text, anchor: heading.id, text: '' };
+      sections.push(section);
+    } else if (token.type === 'inline' && tokens[index - 1]?.type !== 'heading_open') {
+      section.text += plainText(token.children ?? []) + '\n';
+    } else if (token.type === 'fence' || token.type === 'code_block') {
+      section.text += token.content + '\n';
+    }
+  }
+  return sections;
+}
+
+export async function renderMarkdown(body: string, imageUrl?: ImageUrl) {
+  const { tokens, headings } = parsePage(body);
   // MarkdownIt renders synchronously, so prepare the highlighted blocks first.
   const fences = tokens.filter(token => token.type === 'fence');
   await Promise.all(fences.map(highlightCode));

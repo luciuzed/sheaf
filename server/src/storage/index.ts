@@ -152,7 +152,10 @@ async function readMetadata(root: string, parts: string[]): Promise<FolderMetada
   return { title, order: [...order] };
 }
 
-export async function readSection(root: string, parts: string[]): Promise<{ title?: string; items: TreeItem[] }> {
+type Section = { title?: string; items: TreeItem[] };
+type PageReader = (page: PageSummary, body: string) => void;
+
+export async function readSection(root: string, parts: string[], onPage?: PageReader): Promise<Section> {
   const directory = await libraryFolder(root, parts);
   if (!directory) return { items: [] };
   const { title, order } = await readMetadata(root, parts);
@@ -167,7 +170,7 @@ export async function readSection(root: string, parts: string[]): Promise<{ titl
       if (!isSlug(slug)) continue;
 
       const path = [...parts, slug];
-      const section = await readSection(root, path);
+      const section = await readSection(root, path, onPage);
       const title = section.title ?? slugTitle(slug);
       items.push({ kind: 'folder', slug, title, path, children: section.items });
     }
@@ -181,7 +184,9 @@ export async function readSection(root: string, parts: string[]): Promise<{ titl
     if (!isSlug(slug) || folderNames.has(slug)) continue;
 
     const page = await readPage(root, [...parts, slug]);
-    if (page) items.push(page.summary);
+    if (!page) continue;
+    items.push(page.summary);
+    onPage?.(page.summary, page.body);
   }
 
   const positions = new Map(order.map((slug, index) => [slug, index]));
@@ -194,7 +199,7 @@ export async function readSection(root: string, parts: string[]): Promise<{ titl
   return { title, items };
 }
 
-export async function readTree(root: string) {
-  const section = await readSection(root, []);
+export async function readTree(root: string, onPage?: PageReader) {
+  const section = await readSection(root, [], onPage);
   return section.items;
 }

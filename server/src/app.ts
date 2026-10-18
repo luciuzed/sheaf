@@ -2,6 +2,7 @@ import { mkdir, opendir } from 'node:fs/promises';
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
+import { createSearch } from './search/index.js';
 import { RequestError } from './errors.js';
 import { readMarkdown } from './markdown/front-matter.js';
 import { imageType } from './markdown/images.js';
@@ -15,6 +16,7 @@ import { createPages, editPage } from './storage/pages.js';
 
 type PathRoute = { Params: { '*': string } };
 
+const searchQuery = z.string().trim().max(200);
 const titleSchema = z.string().trim().min(1).max(200);
 const folderInput = z.object({
   title: titleSchema,
@@ -92,13 +94,28 @@ export async function createApp(directory: string, options: FastifyServerOptions
     }
   });
 
-  // Two writes to the same parent must not overwrite each other's folder order.
-  let lastWrite = Promise.resolve();
-  function write<T>(operation: () => Promise<T>) {
-    const result = lastWrite.then(operation);
-    lastWrite = result.then(() => {}, () => {});
+  const search = createSearch(directory);
+  await search.refresh();
+
+  // A search shouldn't see half a batch or a page in the middle of a rename.
+  let lastOperation = Promise.resolve();
+  function inOrder<T>(operation: () => Promise<T>) {
+    const result = lastOperation.then(operation);
+    lastOperation = result.then(() => {}, () => {});
     return result;
   }
+
+  app.get<{ Querystring: { q?: string } }>('/api/search', async request => {
+    const query = searchQuery.safeParse(request.query.q ?? '');
+    if (!query.success) throw new RequestError(400, 'Enter a search term of up to 200 characters.');
+    if (!query.data) return { results: [] };
+
+    return inOrder(async () => {
+      // Also catch edits made directly in the Markdown folder.
+      await search.refresh();
+      return { results: search.find(query.data) };
+    });
+  });
 
   app.post('/api/folders', async (request, reply) => {
     const input = folderInput.safeParse(request.body);
@@ -107,7 +124,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
     }
 
     const { title, parent } = input.data;
-    const path = await write(() => createFolder(directory, parent, title));
+    const path = await inOrder(() => createFolder(directory, parent, title));
     return reply.code(201).send({ path });
   });
 
@@ -116,19 +133,19 @@ export async function createApp(directory: string, options: FastifyServerOptions
     const input = folderInput.pick({ title: true }).safeParse(request.body);
     if (!input.success) throw new RequestError(400, 'Enter a title of up to 200 characters.');
 
-    const renamed = await write(() => renameFolder(directory, path, input.data.title));
+    const renamed = await inOrder(() => renameFolder(directory, path, input.data.title));
     return { path: renamed };
   });
 
   app.delete<PathRoute>('/api/folders/*', async (request, reply) => {
     const path = request.params['*'].split('/');
-    await write(() => moveToTrash(directory, path, 'folder'));
+    await inOrder(() => moveToTrash(directory, path, 'folder'));
     return reply.code(204).send();
   });
 
   app.delete<PathRoute>('/api/pages/*', async (request, reply) => {
     const path = request.params['*'].split('/');
-    await write(() => moveToTrash(directory, path, 'page'));
+    await inOrder(() => moveToTrash(directory, path, 'page'));
     return reply.code(204).send();
   });
 
@@ -154,7 +171,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
   app.post('/api/pages', async request => {
     const submission = await readSubmission(request);
-    return write(() => createPages(directory, submission));
+    return inOrder(() => createPages(directory, submission));
   });
 
   app.put<PathRoute>('/api/pages/*', async request => {
@@ -162,7 +179,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
     if (!isPagePath(path)) throw new RequestError(400, 'Invalid page path.');
 
     const submission = await readSubmission(request, true);
-    return write(() => editPage(directory, path, submission));
+    return inOrder(() => editPage(directory, path, submission));
   });
 
   app.get<PathRoute>('/api/pages/*', async (request, reply) => {
