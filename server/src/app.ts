@@ -1,8 +1,8 @@
-import { mkdir, opendir, readFile } from 'node:fs/promises';
+import { opendir, readFile } from 'node:fs/promises';
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
-import { createSearch } from './search/index.js';
+import { createLibrary, type LibraryOptions } from './storage/library.js';
 import { RequestError } from './errors.js';
 import { readMarkdown } from './markdown/front-matter.js';
 import { imageType } from './markdown/images.js';
@@ -16,6 +16,8 @@ import { createPages, editPage } from './storage/pages.js';
 
 type PathRoute = { Params: { '*': string } };
 
+const folderPath = z.string().trim().min(1).max(1024);
+const libraryInput = z.object({ directory: folderPath });
 const searchQuery = z.string().trim().max(200);
 const titleSchema = z.string().trim().min(1).max(200);
 const folderInput = z.object({
@@ -38,8 +40,12 @@ function pageImages(folder: string[], names: string[]) {
   return (name: string) => urls.get(name.toLowerCase());
 }
 
-export async function createApp(directory: string, options: FastifyServerOptions = {}) {
-  await mkdir(directory, { recursive: true });
+export async function createApp(
+  base: string,
+  options: FastifyServerOptions = {},
+  libraryOptions: LibraryOptions = {},
+) {
+  const library = await createLibrary(base, libraryOptions);
   const app = Fastify({ bodyLimit: 5 * 1024 * 1024, ...options });
 
   await app.register(multipart, {
@@ -75,7 +81,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
   app.get('/api/health', async (_request, reply) => {
     // A mounted library can disappear while the server is running.
     try {
-      const folder = await opendir(directory);
+      const folder = await opendir(library.directory);
       await folder.close();
     } catch {
       return reply.code(503).send({ message: 'Cannot open the Markdown folder.' });
@@ -93,6 +99,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
   app.get('/api/tree', async (_request, reply) => {
     try {
+      const directory = library.directory;
       const items = await readTree(directory);
       const readOnly = await isReadOnly(directory);
       return { items, readOnly };
@@ -101,16 +108,29 @@ export async function createApp(directory: string, options: FastifyServerOptions
     }
   });
 
-  const search = createSearch(directory);
-  await search.refresh();
-
-  // A search shouldn't see half a batch or a page in the middle of a rename.
+  // Folder switches, searches and writes must finish in the order they started.
   let lastOperation = Promise.resolve();
-  function inOrder<T>(operation: () => Promise<T>) {
-    const result = lastOperation.then(operation);
+  function inOrder<T>(operation: (directory: string) => Promise<T>) {
+    const result = lastOperation.then(() => operation(library.directory));
     lastOperation = result.then(() => {}, () => {});
     return result;
   }
+
+  app.get<{ Querystring: { browse?: string } }>('/api/settings/library', async request => {
+    const settings = library.settings();
+    const path = folderPath.safeParse(request.query.browse ?? settings.directory);
+    if (!path.success) throw new RequestError(400, 'Choose a folder to browse.');
+
+    const folders = await library.browse(path.data);
+    return { ...settings, folders };
+  });
+
+  app.put('/api/settings/library', async request => {
+    const input = libraryInput.safeParse(request.body);
+    if (!input.success) throw new RequestError(400, 'Enter a folder path of up to 1024 characters.');
+
+    return inOrder(() => library.change(input.data.directory));
+  });
 
   app.get<{ Querystring: { q?: string } }>('/api/search', async request => {
     const query = searchQuery.safeParse(request.query.q ?? '');
@@ -119,6 +139,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
     return inOrder(async () => {
       // Also catch edits made directly in the Markdown folder.
+      const search = library.search;
       await search.refresh();
       return { results: search.find(query.data) };
     });
@@ -131,7 +152,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
     }
 
     const { title, parent } = input.data;
-    const path = await inOrder(() => createFolder(directory, parent, title));
+    const path = await inOrder(directory => createFolder(directory, parent, title));
     return reply.code(201).send({ path });
   });
 
@@ -140,19 +161,19 @@ export async function createApp(directory: string, options: FastifyServerOptions
     const input = folderInput.pick({ title: true }).safeParse(request.body);
     if (!input.success) throw new RequestError(400, 'Enter a title of up to 200 characters.');
 
-    const renamed = await inOrder(() => renameFolder(directory, path, input.data.title));
+    const renamed = await inOrder(directory => renameFolder(directory, path, input.data.title));
     return { path: renamed };
   });
 
   app.delete<PathRoute>('/api/folders/*', async (request, reply) => {
     const path = request.params['*'].split('/');
-    await inOrder(() => moveToTrash(directory, path, 'folder'));
+    await inOrder(directory => moveToTrash(directory, path, 'folder'));
     return reply.code(204).send();
   });
 
   app.delete<PathRoute>('/api/pages/*', async (request, reply) => {
     const path = request.params['*'].split('/');
-    await inOrder(() => moveToTrash(directory, path, 'page'));
+    await inOrder(directory => moveToTrash(directory, path, 'page'));
     return reply.code(204).send();
   });
 
@@ -165,7 +186,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
       throw new RequestError(413, 'Markdown files are limited to 2 MB.');
     }
 
-    const names = await imageNames(directory, folder);
+    const names = await imageNames(library.directory, folder);
     const { title, body } = readMarkdown(markdown);
     const stored = pageImages(folder, names);
     const local = new Map<string, string>();
@@ -178,7 +199,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
   app.post('/api/pages', async request => {
     const submission = await readSubmission(request);
-    return inOrder(() => createPages(directory, submission));
+    return inOrder(directory => createPages(directory, submission));
   });
 
   app.put<PathRoute>('/api/pages/*', async request => {
@@ -186,7 +207,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
     if (!isPagePath(path)) throw new RequestError(400, 'Invalid page path.');
 
     const submission = await readSubmission(request, true);
-    return inOrder(() => editPage(directory, path, submission));
+    return inOrder(directory => editPage(directory, path, submission));
   });
 
   app.get<PathRoute>('/api/pages/*', async (request, reply) => {
@@ -195,6 +216,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
       return reply.code(400).send({ message: 'Invalid page path.' });
     }
 
+    const directory = library.directory;
     const folder = parts.slice(0, -1);
     let page;
     let names;
@@ -221,7 +243,7 @@ export async function createApp(directory: string, options: FastifyServerOptions
 
     let bytes;
     try {
-      bytes = await readImage(directory, folder, name);
+      bytes = await readImage(library.directory, folder, name);
     } catch {
       return reply.code(503).send({ message: 'Cannot read the image.' });
     }

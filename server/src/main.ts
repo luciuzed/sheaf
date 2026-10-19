@@ -44,7 +44,7 @@ const app = await createApp(directory, {
       });
     });
   },
-});
+}, { configDir });
 
 protectLibrary(app, sessions);
 await app.listen({ host, port });

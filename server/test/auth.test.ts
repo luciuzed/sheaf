@@ -40,7 +40,7 @@ test('visitors can open the login page and health check only', async () => {
   const { app } = await setup();
   expect((await app.inject('/login')).statusCode).toBe(200);
   expect((await app.inject('/api/health')).statusCode).toBe(200);
-  for (const url of ['/api/tree', '/api/guide', '/api/pages/test', '/api/search', '/files/map.png']) {
+  for (const url of ['/api/tree', '/api/guide', '/api/pages/test', '/api/search', '/api/settings/library', '/files/map.png']) {
     const response = await app.inject(url);
     expect(response.statusCode, url).toBe(401);
   }

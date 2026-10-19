@@ -28,6 +28,23 @@ export function signOut() {
   return request<void>('POST', '/api/logout');
 }
 
+export type LibrarySettings = {
+  directory: string;
+  mounts: string[];
+  folders: string[];
+  warning?: string;
+};
+
+export function getLibrarySettings(signal: AbortSignal, browse?: string) {
+  let url = '/api/settings/library';
+  if (browse) url += '?browse=' + encodeURIComponent(browse);
+  return request<LibrarySettings>('GET', url, undefined, signal);
+}
+
+export function changeLibrary(directory: string) {
+  return request('PUT', '/api/settings/library', { directory });
+}
+
 export async function searchPages(query: string, signal: AbortSignal) {
   const url = '/api/search?q=' + encodeURIComponent(query);
   const response = await request<{ results: SearchHit[] }>('GET', url, undefined, signal);

@@ -3,10 +3,12 @@
 import { Check, Moon, Settings, Sun, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { appearanceFrom, colors } from '../lib/appearance';
+import { LibraryFolder } from './library-folder';
 import { signOut } from '../lib/client-api';
 
 export function SettingsButton() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [isOpen, setOpen] = useState(false);
   const [logoutError, setLogoutError] = useState(false);
   const [appearance, setAppearance] = useState(() => appearanceFrom({}));
   const { theme, palette, accent } = appearance;
@@ -37,6 +39,7 @@ export function SettingsButton() {
   function open() {
     setLogoutError(false);
     setAppearance(appearanceFrom(document.documentElement.dataset));
+    setOpen(true);
     dialog.current?.showModal();
   }
 
@@ -59,7 +62,7 @@ export function SettingsButton() {
         aria-haspopup="dialog" onClick={open}>
         <Settings size={18} aria-hidden />
       </button>
-      <dialog ref={dialog} className="dialog settings" aria-labelledby="settings-title"
+      <dialog ref={dialog} className="dialog settings" aria-labelledby="settings-title" onClose={() => setOpen(false)}
         onClick={event => {
           if (event.target === dialog.current) dialog.current.close();
         }}>
@@ -109,6 +112,7 @@ export function SettingsButton() {
               </div>
             </fieldset>
           )}
+          {isOpen && <LibraryFolder close={() => dialog.current?.close()} />}
           <button type="button" className="button" onClick={logout}>Sign out</button>
           {logoutError && <p className="error" role="alert">Could not sign out. Please try again.</p>}
         </div>
