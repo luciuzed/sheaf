@@ -1,4 +1,4 @@
-import { mkdir, opendir } from 'node:fs/promises';
+import { mkdir, opendir, readFile } from 'node:fs/promises';
 import multipart from '@fastify/multipart';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { z } from 'zod';
@@ -82,6 +82,13 @@ export async function createApp(directory: string, options: FastifyServerOptions
     }
 
     return { status: 'ok' };
+  });
+
+  app.get('/api/guide', async () => {
+    const source = new URL('../../docs/format-guide.txt', import.meta.url);
+    const text = await readFile(source, 'utf8');
+    const { html, headings } = await renderMarkdown(text);
+    return { text, html, headings };
   });
 
   app.get('/api/tree', async (_request, reply) => {

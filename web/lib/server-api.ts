@@ -29,6 +29,10 @@ async function get<T>(path: string): Promise<T> {
 
 export const getLibrary = cache(() => get<Library>('tree'));
 
+export function getGuide() {
+  return get<{ text: string; html: string; headings: Heading[] }>('guide');
+}
+
 export function getPage(path: string[]) {
   return get<Page>('pages/' + path.map(encodeURIComponent).join('/'));
 }

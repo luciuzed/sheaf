@@ -1,0 +1,111 @@
+Choose **New page** to write in Sheaf or **Upload Markdown** to bring in an existing `.md` file. If your library is empty, create a section first. A section is a folder for related pages.
+
+## Write your first page
+
+Choose a folder and enter a **Page title** that names the task, such as “Check the Docker version”. Sheaf displays it above the page, so you can start the body with what the reader will learn.
+
+Try pasting this into the editor. Check **Preview** to see how the heading, list and inline code look together.
+
+```markdown
+Find the version of Docker installed on your machine.
+
+$ Check the version
+
+1. Open a terminal.
+2. Run `docker --version`.
+3. Look for the version number after “Docker version”.
+```
+
+## Organize sections
+
+Start a heading with a dollar sign and a space. Add a dollar sign for each level below it. Headings appear in the table of contents, so use names that tell readers what they’ll find.
+
+```text
+$ Installation
+$$ Linux
+$$$ Ubuntu
+$$ Windows
+```
+
+Sheaf also accepts standard Markdown headings such as `## Linux`. Leave a blank line between paragraphs. To start a paragraph with a literal dollar sign followed by a space, type `\$ `.
+
+## Format text and lists
+
+| What you want | What to type | Result |
+| --- | --- | --- |
+| A button name | `**Save**` | **Save** |
+| Emphasis | `*optional*` | *optional* |
+| A correction | `~~old name~~` | ~~old name~~ |
+| A link | `[Example](https://example.com)` | [Example](https://example.com) |
+| Colored text | `{blue}Ready{/blue}` | {blue}Ready{/blue} |
+
+Keep both color tags on one line. Available colors are red, orange, yellow, green, blue, purple and gray. Include a word like “Ready” so the meaning stays clear without color.
+
+Use numbers for steps, bullets for alternatives and checkboxes for tasks. Indent a nested item until its marker lines up with the text above it.
+
+```markdown
+- Supported systems
+  - Linux
+  - Windows
+
+- [x] Install Docker
+- [ ] Check the version
+```
+
+## Share commands
+
+Wrap a short command in backticks, like `` `docker ps` ``. For multiple lines, put three backticks above and below the code. Add the language after the opening backticks for syntax highlighting.
+
+````text
+```bash
+docker --version
+docker ps
+```
+````
+
+Sheaf preserves the text inside the block and adds a **Copy** button. Omit the terminal prompt so readers can paste the commands directly.
+
+## Add notes and warnings
+
+Start each line of a quote with `>`. Add `[!NOTE]`, `[!TIP]` or `[!WARNING]` on the first line to turn it into a callout.
+
+```markdown
+> [!TIP]
+> Use a descriptive filename so you can find the screenshot later.
+```
+
+> [!TIP]
+> Use a descriptive filename so you can find the screenshot later.
+
+## Include images and tables
+
+Attach the image with your page. Put a short description inside the brackets and the exact filename inside the parentheses. Use a filename without a folder path or web address.
+
+```markdown
+![Terminal showing the Docker version](docker-version.png)
+```
+
+Use letters, numbers, hyphens and underscores in the name. Sheaf accepts PNG, JPG, JPEG, GIF, WebP and SVG files.
+
+For a table, put a row of dashes between the column names and the first row of data.
+
+```markdown
+| Command | What it shows |
+| --- | --- |
+| docker ps | Running containers |
+| docker ps -a | All containers |
+```
+
+## Upload a Markdown file
+
+Each `.md` file becomes one page. To set the title in the file, place the three lines below at the very beginning. Skip this block when writing in the editor.
+
+```text
+---
+title: Check the Docker version
+---
+```
+
+Without a title block, Sheaf uses the first top-level heading as the page title and removes it from the body. If there’s no such heading, Sheaf uses the filename.
+
+Choose **Upload Markdown**, select your files and any images they reference, then review the titles before saving.

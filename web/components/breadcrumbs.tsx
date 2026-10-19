@@ -3,9 +3,10 @@ import Link from 'next/link';
 import type { TreeItem } from '../../server/src/storage/index.js';
 import { docUrl } from '../lib/content';
 
-export function Breadcrumbs({ trail }: { trail: TreeItem[] }) {
+type BreadcrumbProps = { trail: TreeItem[]; current?: string };
+
+export function Breadcrumbs({ trail, current = trail.at(-1)?.title }: BreadcrumbProps) {
   const parents = trail.slice(0, -1);
-  const current = trail.at(-1);
 
   return (
     <nav className="breadcrumbs" aria-label="Breadcrumbs">
@@ -19,7 +20,7 @@ export function Breadcrumbs({ trail }: { trail: TreeItem[] }) {
         ))}
         <li>
           <ChevronRight size={13} aria-hidden />
-          <span aria-current="page">{current?.title}</span>
+          <span aria-current="page">{current}</span>
         </li>
       </ol>
     </nav>

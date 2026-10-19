@@ -57,10 +57,18 @@ function TreeEntry({ item, active }: { item: TreeItem; active: string }) {
 
 function Sidebar({ items, active }: BranchProps) {
   return (
-    <nav className="tree" aria-label="Documentation">
-      {items.length > 0 && <TreeBranch items={items} active={active} />}
-      {items.length === 0 && <p>No sections yet.</p>}
-    </nav>
+    <>
+      <nav className="tree" aria-label="Documentation">
+        {items.length > 0 && <TreeBranch items={items} active={active} />}
+        {items.length === 0 && <p>No sections yet.</p>}
+      </nav>
+      <div className="sidebar-footer">
+        <Link href="/guide" aria-current={active === '/guide' ? 'page' : undefined}>
+          <BookOpen size={16} aria-hidden />
+          Writing Guide
+        </Link>
+      </div>
+    </>
   );
 }
 
