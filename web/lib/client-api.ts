@@ -24,6 +24,10 @@ async function request<T>(method: Method, endpoint: string, data?: unknown, sign
   return result;
 }
 
+export function signOut() {
+  return request<void>('POST', '/api/logout');
+}
+
 export async function searchPages(query: string, signal: AbortSignal) {
   const url = '/api/search?q=' + encodeURIComponent(query);
   const response = await request<{ results: SearchHit[] }>('GET', url, undefined, signal);

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TreeItem } from '../../server/src/storage/index.js';
 import { docUrl, isOnPath } from '../lib/content';
 import { HeaderSearch } from './search';
+import { SettingsButton } from './settings';
 
 type BranchProps = {
   items: TreeItem[];
@@ -100,7 +101,7 @@ function NewMenu() {
       close();
       menu.current?.querySelector('summary')?.focus();
     }}>
-      <summary className="button primary"><Plus size={17} aria-hidden />New</summary>
+      <summary className="button primary" aria-label="New"><Plus size={17} aria-hidden /><span>New</span></summary>
       <div className="new-menu-panel" onClick={close}>
         <Link href="/new">New page</Link>
         <Link href="/new?mode=upload">Upload Markdown</Link>
@@ -138,6 +139,7 @@ export function Shell({ items, readOnly, children }: ShellProps) {
         <div className="header-actions">
           {readOnly && <span className="library-status">Read-only</span>}
           {!readOnly && <NewMenu />}
+          <SettingsButton />
           <button
             className="mobile-menu"
             type="button"
