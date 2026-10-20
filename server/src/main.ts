@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createApp } from './app.js';
 import { protectLibrary } from './auth.js';
 import { createSessions } from './sessions.js';
+import { mountedDirectories } from './storage/mounts.js';
 
 const require = createRequire(import.meta.url);
 const next: typeof import('next').default = require('next');
@@ -13,6 +14,7 @@ if (existsSync('.env')) process.loadEnvFile('.env');
 const directory = resolve(process.env.SHEAF_DATA_DIR ?? 'data');
 const configDir = resolve(process.env.SHEAF_CONFIG_DIR ?? join(dirname(directory), '.sheaf'));
 const sessions = createSessions(configDir, process.env);
+const mounts = process.env.SHEAF_DOCKER === '1' ? await mountedDirectories(configDir) : undefined;
 const host = process.env.SHEAF_HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 8080);
 
@@ -44,7 +46,7 @@ const app = await createApp(directory, {
       });
     });
   },
-}, { configDir });
+}, { configDir, mounts });
 
 protectLibrary(app, sessions);
 await app.listen({ host, port });

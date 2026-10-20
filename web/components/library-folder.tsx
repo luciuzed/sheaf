@@ -55,7 +55,7 @@ export function LibraryFolder({ close }: { close: () => void }) {
     <form className="library-settings" onSubmit={save}>
       <label htmlFor="library-root"><FolderOpen size={17} aria-hidden />Markdown folder</label>
       <p id="folder-hint">
-        Choose an existing folder. Sheaf switches the library for everyone without moving or editing any notes.
+        Choose a shared folder or type a path inside it. Sheaf switches the library for everyone without moving or editing any notes.
       </p>
       <div className="library-path">
         <input id="library-root" aria-describedby="folder-hint folder-base" required maxLength={1024}
@@ -73,7 +73,11 @@ export function LibraryFolder({ close }: { close: () => void }) {
           </select>
         </label>
       </div>
-      <p id="folder-base">Relative paths start in {library?.mounts[0] ?? 'the shared folder'}.</p>
+      <p id="folder-base">
+        {library?.mounted
+          ? 'To add a location, mount it in Docker Compose and recreate the container. Use the path inside the container.'
+          : 'Relative paths start in ' + (library?.mounts[0] ?? 'the shared folder') + '.'}
+      </p>
       {library?.warning && <p className="warning" role="status">{library.warning}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions">

@@ -121,8 +121,15 @@ export async function createApp(
     const path = folderPath.safeParse(request.query.browse ?? settings.directory);
     if (!path.success) throw new RequestError(400, 'Choose a folder to browse.');
 
-    const folders = await library.browse(path.data);
-    return { ...settings, folders };
+    try {
+      const folders = await library.browse(path.data);
+      return { ...settings, folders };
+    } catch (error) {
+      if (request.query.browse !== undefined) throw error;
+      // Keep the picker usable if the selected folder disappeared while the app was open.
+      const warning = 'The current folder is unavailable. Choose another shared folder.';
+      return { ...settings, folders: settings.mounts, warning };
+    }
   });
 
   app.put('/api/settings/library', async request => {

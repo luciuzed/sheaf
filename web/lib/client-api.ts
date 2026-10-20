@@ -31,6 +31,7 @@ export function signOut() {
 export type LibrarySettings = {
   directory: string;
   mounts: string[];
+  mounted: boolean;
   folders: string[];
   warning?: string;
 };
