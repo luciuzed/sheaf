@@ -1,0 +1,15 @@
+*
+!package.json
+!package-lock.json
+!docs/format-guide.txt
+!server/src/**
+!server/tsconfig.json
+!web/app/**
+!web/components/**
+!web/lib/**
+!web/next.config.mjs
+!web/login.html
+!web/tsconfig.json
+**/.env*
+**/*.log
+**/*.tsbuildinfo

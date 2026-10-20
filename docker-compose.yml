@@ -1,0 +1,19 @@
+services:
+  sheaf:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      SHEAF_ADMIN_USERNAME: "admin"
+      SHEAF_ADMIN_PASSWORD: ""
+    ports:
+      - "8080:8080"
+    volumes:
+      - sheaf-data:/data
+      - sheaf-config:/config
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  sheaf-data:
+  sheaf-config:
