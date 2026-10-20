@@ -1,7 +1,7 @@
 import { extname } from 'node:path';
 import { fileTypeFromBuffer } from 'file-type';
 import { SaxesParser } from 'saxes';
-import { isImageName } from '../storage/names.js';
+import { isImageUpload } from '../storage/names.js';
 
 function isSvg(bytes: Buffer) {
   const parser = new SaxesParser({ xmlns: true });
@@ -28,7 +28,7 @@ function isSvg(bytes: Buffer) {
 }
 
 export async function imageType(name: string, bytes: Buffer) {
-  if (!isImageName(name)) return;
+  if (!isImageUpload(name)) return;
   const extension = extname(name).slice(1).toLowerCase();
   if (extension === 'svg') {
     if (isSvg(bytes)) return 'image/svg+xml';

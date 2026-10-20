@@ -35,16 +35,25 @@ export function slugTitle(slug: string) {
 
 const imageExtensions = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg'];
 
+export function isUploadName(name: string) {
+  if (!name || name.length > 240 || name === '.' || name === '..') return false;
+  return !/[/\\:\x00-\x1f\x7f]/.test(name);
+}
+
+export function isImageUpload(name: string) {
+  return isUploadName(name) && imageExtensions.includes(extname(name).toLowerCase());
+}
+
 export function isImageName(name: string) {
-  return isSlug(name) && imageExtensions.includes(extname(name).toLowerCase());
+  return isSlug(name) && isImageUpload(name);
 }
 
 export function imageReference(url: string) {
-  const local = url.startsWith('./') ? url.slice(2) : url;
+  let name = url.startsWith('./') ? url.slice(2) : url;
   try {
-    const name = decodeURIComponent(local);
-    if (isImageName(name)) return name;
+    name = decodeURIComponent(name);
   } catch {
-    return undefined;
+    // A filename can contain a literal percent sign.
   }
+  if (isImageUpload(name)) return name;
 }

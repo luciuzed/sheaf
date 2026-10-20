@@ -43,16 +43,16 @@ export default async function DocsPage(route: Route) {
               <Plus size={16} aria-hidden />
               New page
             </Link>
-            <Link className="button" href={`/new?mode=upload&folder=${parent}`}>Upload Markdown</Link>
             {item.path.length < 3 && (
               <Link className="button" href={`/new?mode=folder&folder=${parent}`}>
                 <Plus size={16} aria-hidden />
                 {item.path.length === 1 ? 'New subsection' : 'New topic'}
               </Link>
             )}
+            <Link className="button" href={`/new?mode=upload&folder=${parent}`}>Upload Markdown</Link>
           </div>
         )}
-        <ContentList items={item.children} />
+        <ContentList items={item.children} readOnly={readOnly} />
       </section>
     );
   }

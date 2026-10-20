@@ -106,6 +106,23 @@ test('a failed folder update restores replaced pages', async () => {
 
 const logo = { key: 'logo.svg', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' };
 
+test('an upload can rename an image that would be hidden on disk', async () => {
+  const { folder, upload } = await setup();
+  await upload([
+    { key: 'intro.md', body: '![Map](_map.svg)' },
+    { key: '_map.svg', body: logo.body },
+  ]);
+
+  expect(await readFile(join(folder, 'map.svg'), 'utf8')).toBe(logo.body);
+  expect(await readFile(join(folder, 'intro.md'), 'utf8')).toContain('![Map](<map.svg>)');
+});
+
+test('upload filenames cannot include folders', async () => {
+  const { upload } = await setup();
+  const result = await upload([{ key: 'notes/intro.md', body: 'Hello' }]);
+  expect(result.statusCode).toBe(400);
+});
+
 test('image errors use the original lines before title removal', async () => {
   const { folder, upload } = await setup();
   const body = '# Setup\n\nText\n![Missing](map.png)\n![](https://example.org/icon.png)';

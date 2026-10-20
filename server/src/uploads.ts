@@ -5,14 +5,14 @@ import type { Problem } from './attachments.js';
 import { readMarkdown } from './markdown/front-matter.js';
 import { firstHeading } from './markdown/renderer.js';
 import { isFolderPath, maxMarkdown } from './storage/index.js';
-import { slugTitle } from './storage/names.js';
+import { isUploadName, slugTitle } from './storage/names.js';
 
 const submission = z.object({
   directory: z.array(z.string()).refine(isFolderPath).default([]),
   imageDecisions: z.record(z.string(), z.enum(['rename', 'replace'])).default({}),
   checkOnly: z.boolean().default(false),
   pages: z.array(z.object({
-    key: z.string().min(1).max(240),
+    key: z.string().refine(isUploadName),
     title: z.string().trim().min(1).max(200).optional(),
     decision: z.enum(['keep', 'replace']).optional(),
     markdown: z.string().optional(),
@@ -43,7 +43,7 @@ async function readFiles(request: FastifyRequest) {
   for await (const part of request.parts()) {
     if (part.type === 'file') {
       const name = part.filename;
-      if (part.fieldname !== 'file' || !name || name.length > 240 || files.has(name) || /[/\\:\x00-\x1f\x7f]/.test(name)) {
+      if (part.fieldname !== 'file' || !isUploadName(name) || files.has(name)) {
         throw new RequestError(400, 'Invalid or duplicate filename.');
       }
       const bytes = await part.toBuffer();
@@ -86,8 +86,9 @@ export async function readSubmission(request: FastifyRequest, editing = false) {
   for (const page of pages) {
     const { key, title, markdown } = page;
     if (markdown !== undefined) {
-      if (!title || files.has(key)) throw new RequestError(400, 'Provide a title and one source per page.');
-      drafts.push({ ...page, markdown, title });
+      if (files.has(key)) throw new RequestError(400, 'Provide one source per page.');
+      const name = title ?? slugTitle(key.replace(/\.md$/i, ''));
+      drafts.push({ ...page, markdown: markdown.replace(/\r\n?/g, '\n'), title: name });
       continue;
     }
 

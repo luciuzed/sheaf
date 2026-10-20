@@ -137,8 +137,8 @@ export function Shell({ items, readOnly, children }: ShellProps) {
         </Link>
         <HeaderSearch />
         <div className="header-actions">
-          {readOnly && <span className="library-status">Read-only</span>}
-          {!readOnly && <NewMenu />}
+          {readOnly && <span className="library-status" title="Select a writable folder in Settings">Read-only</span>}
+          {!readOnly && <NewMenu key={active} />}
           <SettingsButton />
           <button
             className="mobile-menu"

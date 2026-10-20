@@ -49,6 +49,7 @@ export async function createApp(
   const app = Fastify({ bodyLimit: 5 * 1024 * 1024, ...options });
 
   await app.register(multipart, {
+    preservePath: true,
     limits: { files: 60, fields: 1, fileSize: maxImage, fieldSize: 5 * maxMarkdown, parts: 62 },
   });
 
@@ -99,16 +100,16 @@ export async function createApp(
 
   app.get('/api/tree', async (_request, reply) => {
     try {
-      const directory = library.directory;
-      const items = await readTree(directory);
-      const readOnly = await isReadOnly(directory);
-      return { items, readOnly };
+      return await inOrder(async directory => ({
+        items: await readTree(directory),
+        readOnly: await isReadOnly(directory),
+      }));
     } catch {
       return reply.code(503).send({ message: 'Cannot read the Markdown folder.' });
     }
   });
 
-  // Folder switches, searches and writes must finish in the order they started.
+  // Readers shouldn't see a batch halfway through a save or rollback.
   let lastOperation = Promise.resolve();
   function inOrder<T>(operation: (directory: string) => Promise<T>) {
     const result = lastOperation.then(() => operation(library.directory));
@@ -193,7 +194,7 @@ export async function createApp(
       throw new RequestError(413, 'Markdown files are limited to 2 MB.');
     }
 
-    const names = await imageNames(library.directory, folder);
+    const names = await inOrder(directory => imageNames(directory, folder));
     const { title, body } = readMarkdown(markdown);
     const stored = pageImages(folder, names);
     const local = new Map<string, string>();
@@ -223,20 +224,19 @@ export async function createApp(
       return reply.code(400).send({ message: 'Invalid page path.' });
     }
 
-    const directory = library.directory;
     const folder = parts.slice(0, -1);
-    let page;
-    let names;
+    let result;
     try {
-      page = await readPage(directory, parts);
-      if (!page) {
-        return reply.code(404).send({ message: 'Page not found.' });
-      }
-      names = await imageNames(directory, folder);
+      result = await inOrder(async directory => {
+        const page = await readPage(directory, parts);
+        if (page) return { page, names: await imageNames(directory, folder) };
+      });
     } catch {
       return reply.code(503).send({ message: 'Cannot read the Markdown page.' });
     }
 
+    if (!result) return reply.code(404).send({ message: 'Page not found.' });
+    const { page, names } = result;
     const { html, headings } = await renderMarkdown(page.body, pageImages(folder, names));
     return { ...page.summary, markdown: page.markdown, body: page.body, html, headings };
   });
@@ -250,7 +250,7 @@ export async function createApp(
 
     let bytes;
     try {
-      bytes = await readImage(library.directory, folder, name);
+      bytes = await inOrder(directory => readImage(directory, folder, name));
     } catch {
       return reply.code(503).send({ message: 'Cannot read the image.' });
     }

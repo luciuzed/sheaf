@@ -126,10 +126,9 @@
 .library-status { color: var(--muted); font-size: .84rem; white-space: nowrap; }
 .action-row, .form-actions, .page-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 .content-heading + .action-row { margin-top: 1rem; }
-.action-row { margin-bottom: 1.25rem; }
+.action-row { align-items: center; }
+.home-actions { margin-block: 1rem 2.2rem; }
 .form-actions { justify-content: flex-end; }
-
-.empty-state .button { margin-top: .9rem; }
 
 .form-stack { display: grid; gap: 1rem; }
 
@@ -664,7 +663,7 @@ main > section > h1, .page-heading h1, .content-heading h1 {
 .content-heading h1 { margin: 0; }
 
 .content-list {
-  margin: 0;
+  margin: .9rem 0 1.5rem;
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--border);
@@ -682,13 +681,13 @@ main > section > h1, .page-heading h1, .content-heading h1 {
 
 .content-list a:hover { background: var(--surface); }
 .content-list svg { flex: none; color: var(--primary); }
-.content-list span { flex: 1; min-width: 0; }
+.content-list span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .content-list strong, .content-list small { display: block; }
 .content-list small, .content-list time { color: var(--muted); font-size: .82rem; }
 .content-list time { text-align: right; }
 
-.recent h2 {
-  margin: 2.2rem 0 .9rem;
+.recent h2, .empty-state h2 {
+  margin: 0;
   font-size: 1.28rem;
   font-weight: 620;
   letter-spacing: -.025em;
@@ -723,13 +722,13 @@ main > section > h1, .page-heading h1, .content-heading h1 {
 .page-heading h1 { margin-bottom: .75rem; }
 
 .empty-state {
+  margin: 1.25rem 0;
   border: 1px solid var(--border);
   border-radius: .5rem;
   padding: 1.2rem;
 }
 
-.empty-state h2 { margin: 0; font-size: 1.2rem; color: var(--strong); }
-.empty-state p { margin: .45rem 0 0; color: var(--muted); }
+.empty-state p { margin: .45rem 0 .9rem; color: var(--muted); }
 
 .page-heading {
   margin-bottom: 1.75rem;

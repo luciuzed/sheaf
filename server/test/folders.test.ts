@@ -49,6 +49,8 @@ test('read-only libraries refuse new sections', async ({ onTestFinished }) => {
   const readOnly = vi.spyOn(storage, 'isReadOnly').mockResolvedValue(true);
   onTestFinished(() => readOnly.mockRestore());
 
+  const tree = await app.inject('/api/tree');
+  expect(tree.json().readOnly).toBe(true);
   const response = await postFolder(app, 'Notes');
   expect(response.statusCode).toBe(403);
 });

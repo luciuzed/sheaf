@@ -25,6 +25,19 @@ test('a saved page reopens with its title and formatting', async () => {
   expect(page.json().html).toContain('<strong>world</strong>');
 });
 
+test('the filename supplies a missing title for inline Markdown', async () => {
+  const { app, directory } = await openLibrary();
+  await mkdir(join(directory, 'guides'));
+  const page = { key: 'first-steps.md', markdown: '# Tools' };
+  const response = await app.inject({
+    method: 'POST',
+    url: '/api/pages',
+    headers: { 'X-Sheaf': '1' },
+    payload: { directory: ['guides'], pages: [page] },
+  });
+  expect(response.json().pages[0].title).toBe('First Steps');
+});
+
 test('a matching title leaves the existing page alone', async () => {
   const { app, directory } = await openLibrary();
   await mkdir(join(directory, 'guides'));
