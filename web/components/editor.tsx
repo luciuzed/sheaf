@@ -56,7 +56,9 @@ export function Editor({ directory, initialTitle, initialBody = '', previous, on
       if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       if (!(event.target instanceof Element)) return;
       const link = event.target.closest('a[href]');
-      if (!link || link.getAttribute('href')?.startsWith('#')) return;
+      if (!(link instanceof HTMLAnchorElement) || link.hasAttribute('download')) return;
+      if (link.target && link.target !== '_self') return;
+      if (link.href.split('#')[0] === location.href.split('#')[0]) return;
       if (!window.confirm(discardMessage)) {
         event.preventDefault();
         event.stopPropagation();

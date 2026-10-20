@@ -55,7 +55,7 @@ export function LibraryFolder({ close }: { close: () => void }) {
     <form className="library-settings" onSubmit={save}>
       <label htmlFor="library-root"><FolderOpen size={17} aria-hidden />Markdown folder</label>
       <p id="folder-hint">
-        Choose a shared folder or type a path inside it. Sheaf switches the library for everyone without moving or editing any notes.
+        Choose a mount or type a folder inside it. Sheaf scans the selected folder for everyone. It will not create, move or edit files when you switch.
       </p>
       <div className="library-path">
         <input id="library-root" aria-describedby="folder-hint folder-base" required maxLength={1024}

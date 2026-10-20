@@ -16,7 +16,7 @@ ENV SHEAF_DOCKER=1 SHEAF_HOST=0.0.0.0 PORT=8080
 ENV SHEAF_DATA_DIR=/data SHEAF_CONFIG_DIR=/config
 
 RUN mkdir /data /config && chown node:node /data /config
-COPY package.json ./
+COPY package.json LICENSE THIRD_PARTY_NOTICES.txt ./
 COPY docs ./docs
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/server/dist ./server/dist

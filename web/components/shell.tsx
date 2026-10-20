@@ -3,7 +3,7 @@
 import { BookOpen, ChevronRight, Menu, Plus, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import type { TreeItem } from '../../server/src/storage/index.js';
 import { docUrl, isOnPath } from '../lib/content';
 import { HeaderSearch } from './search';
@@ -119,6 +119,12 @@ export function Shell({ items, readOnly, children }: ShellProps) {
     drawer.current?.close();
   }
 
+  function handleDrawerClick(event: ReactMouseEvent<HTMLDialogElement>) {
+    if (event.target === event.currentTarget) return closeMenu();
+    if (event.button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof Element && event.target.closest('a[href]')) closeMenu();
+  }
+
   useEffect(closeMenu, [active]);
 
   useEffect(() => {
@@ -141,7 +147,7 @@ export function Shell({ items, readOnly, children }: ShellProps) {
           {!readOnly && <NewMenu key={active} />}
           <SettingsButton />
           <button
-            className="mobile-menu"
+            className="icon-button mobile-menu"
             type="button"
             aria-label="Open documentation menu"
             aria-haspopup="dialog"
@@ -162,15 +168,12 @@ export function Shell({ items, readOnly, children }: ShellProps) {
           ref={drawer}
           className="drawer"
           aria-label="Documentation menu"
-          onClick={event => {
-            if (event.target === drawer.current) closeMenu();
-            if (event.target instanceof Element && event.target.closest('a')) closeMenu();
-          }}
+          onClick={handleDrawerClick}
         >
           <div className="drawer-inner">
             <div className="drawer-header">
               <strong>Documentation</strong>
-              <button type="button" aria-label="Close menu" onClick={closeMenu}>
+              <button type="button" className="icon-button" aria-label="Close menu" onClick={closeMenu}>
                 <X size={20} aria-hidden />
               </button>
             </div>
